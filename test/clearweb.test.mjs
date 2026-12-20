@@ -23,6 +23,13 @@ async function fixture(domain,html,check) {
     await check(page,result,site);
   } finally { await page.close() }
 }
+test('subscription declares a single four-hour expiry',()=>{
+  const raw=readFileSync('filter.txt','utf8');
+  const header='! Expires: 4 hours';
+  assert.ok(raw.includes(header));
+  for (const replacement of ['', '! Expires: 1 day', header+'\n! Expires: 1 day'])
+    assert.throws(()=>load(raw.replace(header,replacement)),/Expires/);
+});
 test('metadata, domain boundaries and scope',()=>{
   assert.equal(scope('notauto.ru','auto.ru'),false);
   assert.equal(scope('www.drom.ru','drom.ru'),true);

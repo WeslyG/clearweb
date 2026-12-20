@@ -62,8 +62,11 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
     }
   }
   const version = text.match(/^! Version: (\d+\.\d+\.\d+\.\d+)\s*$/m)?.[1];
-  if (!version || !text.startsWith('! Title: Clearweb') || !/^! Expires: 1 day\s*$/m.test(text))
+  if (!version || !text.startsWith('! Title: Clearweb'))
     throw Error('Subscription metadata missing');
+  const expires = text.match(/^![ \t]*Expires:.*$/gim) || [];
+  if (expires.length !== 1 || expires[0].trimEnd() !== '! Expires: 4 hours')
+    throw Error('Expected a single "! Expires: 4 hours" header');
   const rules = [], seen = new Set();
   for (const [i, raw] of text.split(/\r?\n/).entries()) {
     const line = raw.trim();
