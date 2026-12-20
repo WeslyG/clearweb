@@ -1,0 +1,46 @@
+name: FiltersAgent
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: 'Номер проверенной публичной заявки'
+        required: true
+        type: number
+permissions:
+  contents: read
+  issues: write
+jobs:
+  analyze:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check provider configuration
+        env:
+          KEY: ${{ secrets.FILTERS_AGENT_LLM_API_KEY }}
+          URL: ${{ vars.LLM_BASE_URL }}
+          MODEL: ${{ vars.LLM_MODEL }}
+          CONTEXT: ${{ vars.LLM_CONTEXT_WINDOW_TOKENS }}
+          OUTPUT: ${{ vars.LLM_MAX_OUTPUT_TOKENS }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          test -n "$KEY" && test -n "$URL" && test -n "$MODEL" || { echo "Configure LLM provider according to README.md"; exit 1; }
+          for number in "$CONTEXT" "$OUTPUT" "$ISSUE"; do
+            [[ "$number" =~ ^[1-9][0-9]*$ ]] || exit 1
+          done
+      - name: Analyze issue with FiltersAgent v1.3.1
+        uses: AdguardTeam/FiltersAgent@93966769243c8c13e71854474196cbfd4115a0eb
+        with:
+          githubToken: ${{ github.token }}
+          issueNumber: ${{ inputs.issue }}
+          instructionPath: agent.md
+          llmApi: ${{ vars.LLM_API || 'openai-completions' }}
+          llmBaseUrl: ${{ vars.LLM_BASE_URL }}
+          llmApiKey: ${{ secrets.FILTERS_AGENT_LLM_API_KEY }}
+          llmModel: ${{ vars.LLM_MODEL }}
+          llmContextWindowTokens: ${{ vars.LLM_CONTEXT_WINDOW_TOKENS }}
+          llmMaxOutputTokens: ${{ vars.LLM_MAX_OUTPUT_TOKENS }}
+          force: 'true'

@@ -1,0 +1,23 @@
+name: Реклама или поломка
+description: Публичная страница и точный блок для проверки
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Публичный URL
+      description: Без токенов, контактов и персональных параметров
+      placeholder: https://market.yandex.ru/
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Что убрать или восстановить
+      description: Где появляется блок, после какой прокрутки и что должно остаться на месте
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Браузер, блокировщик и версия списка
+      placeholder: Chrome, расширение AdGuard, Clearweb 1.0.0.0
