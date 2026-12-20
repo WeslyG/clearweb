@@ -20,26 +20,34 @@ function inspect({site,rules}) {
     return value.length<120 && /^(?:(?:соц)?реклама|спонсорские товары|промо|sponsored|advertisement|о рекламодателе|информация о рекламе|реклама\s*[·•].*erid.*)$/i.test(value) && visible(e);
   });
   const signals = [...(site.signals||[]),'a[href*="erid=" i]', 'iframe[src*="/banners/"]'];
-  const candidates = new Set([...markers,...signals.flatMap(s=>all(s).filter(visible))]);
+  const matches=signals.map(s=>all(s).filter(visible));
+  const candidates = new Set([...markers,...matches.flat()]);
   const hits = Object.fromEntries(rules.map(r=>[r.id,all(r.selector).filter(visible).length]));
   const essential = 'h1,input[type="search"],#header-search,[id^="wishlist-toggle-"],[data-marker="item-title"],[data-ftid="bull_title"],[data-marker="item-view/item-price"],a[href="/my/cart"],[data-auto="cartButton"],.ListingItemTitle__link,.CardTitle,.story__title';
   return {blocked:!!blocked,hits,signals:candidates.size,
-    controls:all(essential).filter(visible).length,
+    signalCounts:{labels:markers.length,site:matches.slice(0,-2).map(m=>m.length),erid:matches.at(-2).length,frames:matches.at(-1).length},
+    controls:all(site.controls ? essential+','+site.controls : essential).filter(visible).length,
     locked:document.body && getComputedStyle(document.body).overflowY==='hidden'};
 }
 
 export async function compare(page,site,rules) {
   const before = await page.evaluate(inspect,{site,rules});
   if (before.blocked) return {status:'unavailable'};
-  const style=await page.addStyleTag({content:rules.map(r=>r.css).join('\n')});
-  const after=await page.evaluate(inspect,{site,rules});
+  // Never click on live pages. A matching scriptlet target remains visible for review.
+  const content=rules.filter(r=>r.css).map(r=>r.css).join('\n');
+  let after=before;
+  if (content) {
+    const style=await page.addStyleTag({content});
+    try { after=await page.evaluate(inspect,{site,rules}) }
+    finally { await style.evaluate(el=>el.remove()) }
+  }
   const remaining=rules.filter(r=>!r.style && after.hits[r.id]).length;
   const lost=before.controls>after.controls;
   const locked=rules.some(r=>r.style?.includes('overflow-y') && before.hits[r.id]) && after.locked;
   const status=lost || locked || after.blocked ? 'regression' :
     remaining || after.signals ? 'review' : 'ok';
-  await style.evaluate(el=>el.remove());
   return {status,signalsBefore:before.signals,signalsAfter:after.signals,remaining,
+    ...(after.signals && {unresolved:after.signalCounts}),
     lostControls:Math.max(0,before.controls-after.controls),locked:!!locked,hits:before.hits};
 }
 
@@ -65,11 +73,11 @@ export async function nextPage(page,site) {
 export function updateHistory(previous,results,rules,date) {
   const history={...previous};
   for (const r of rules) {
-    const rows=results.filter(x=>x.site===r.domain);
+    const rows=results.filter(x=>r.domains.includes(x.site) && x.status!=='manual');
     if (!rows.length) continue;
     const old=previous[r.id] || {misses:0};
     if (rows.some(x=>x.hits?.[r.id]>0)) history[r.id]={date,misses:0};
-    else if (rows.every(x=>x.hits)&&old.date!==date)
+    else if (!r.scriptlet && rows.every(x=>x.hits) && rows.some(x=>Object.hasOwn(x.hits,r.id)) && old.date!==date)
       history[r.id]={date,misses:old.misses+1};
   }
   return history;

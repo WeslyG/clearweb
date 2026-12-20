@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@adguard/agtree": "5.0.1",
+    "@adguard/scriptlets": "3.0.1",
     "playwright": "1.66.1"
   }
 }

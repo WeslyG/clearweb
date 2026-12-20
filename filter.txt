@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.0.0.0
-! TimeUpdated: 2026-12-20T13:07:00Z
+! Version: 1.1.0.0
+! TimeUpdated: 2026-12-20T13:44:11Z
 ! Expires: 1 day
 !
 ! Яндекс Маркет. Верхняя карусель и рекламные плитки в рекомендациях.
@@ -14,6 +14,34 @@ market.yandex.ru##[data-zone-name="fomoPopup"]
 market.yandex.ru#$#body:has([data-zone-name="fomoPopup"] [data-zone-name="confirmButton"]) { overflow-y: auto !important; padding-right: 0 !important; }
 ! Колесо призов в меню.
 market.yandex.ru##li:has(> a[href^="/kolesoprizov"])
+!
+! Музыка. Плашка Плюса под плеером и баннеры с явной маркировкой.
+music.yandex.ru##[class*="VibePageFreemiumBlock_root__"]
+music.yandex.ru##[role="banner"][aria-label="Реклама"]
+! Только в доверенном фильтре AdGuard нажимает «Закрыть» один раз.
+music.yandex.ru#%#//scriptlet('trusted-click-element', '[data-floating-ui-portal] [role="dialog"][aria-modal="true"][class*="CommunicationModal_root__"]:has([class*="CommunicationModal_disclaimer__"]) button[aria-label="Закрыть"][class*="CommunicationModal_closeButton__"]', 'clickType:native', '', '', '60')
+!
+! Карты. Платная категория и текст промо внутри выдачи, без удаления мест.
+yandex.ru##a.catalog-grid-view__item[href*="advert_tag_id"]
+yandex.ru##.search-business-snippet-view .direct-advert-view
+!
+! Яндекс 360. Предложение улучшить тариф в общей панели и доплата за место.
+boards.yandex.ru,calendar.yandex.ru,contacts.yandex.ru,disk.yandex.ru,docs.yandex.ru,mail.yandex.ru,telemost.yandex.ru##a[data-testid="orb-global-bar-monetization-item"][href^="https://360.yandex.ru/premium-plans"]
+disk.yandex.ru,docs.yandex.ru##[data-test-id="space-promo-block"]:has([data-testid="space-promo-block-button"])
+! Диск. Нижний Директ, отдельная рекламная колонка и установка приложения.
+disk.yandex.ru##.root__bottom-ad[data-testid="direct"]
+disk.yandex.ru##aside:has(> [class*="right-ad-column-module__content--"]:only-child [data-testid="right-ad-column-remove-ads"])
+disk.yandex.ru##.AppLink:has(a[href^="https://360.yandex.ru/disk/download"])
+! Почта. Предложение Алисы Про и кнопка приложения под списком папок.
+mail.yandex.ru##[class*="NeuroexpertButton-m__withPromo--"]:has(button[class*="NeuroexpertButton-m__promo--"])
+mail.yandex.ru##[data-testid="left-column_ecosystem-footer"] button[aria-label="Приложение"]
+! Календарь и Телемост. Установка приложения и бизнес-тарифы.
+calendar.yandex.ru##[data-testid="calendar-main-banner"]:has(a[href*="/calendar/#download-app"])
+telemost.yandex.ru##a[data-testid="home-hub-business-tariffs"]
+!
+! Консоль Yandex Cloud. Промо, AI Studio, руководства и анонсы Preview на дашборде.
+console.yandex.cloud##[data-qa="console-dashboard-banner"].dashboard-banner-section:has([data-qa="dashboard-banner-action"]):not(:has([role="alert"], [role="status"]))
+console.yandex.cloud##.console-dashboard-section:has(> .dashboard-ai-studio-banner:last-child, > .dashboard-slider:last-child > :is(.dashboard-practical-guide-section, .preview-services-section)):not(:has([role="alert"], [role="status"]))
 !
 ! Авто.ру. Промо подбора с ИИ и розыгрыш погашения кредита.
 auto.ru##.ListingCars__aiChatBanner
