@@ -1,0 +1,14 @@
+node_modules/
+.env*
+!.env.example
+reports/
+playwright-report/
+test-results/
+filters-agent-artifacts/
+*.log
+*.har
+*.zip
+*.png
+*.webp
+*.jpg
+*.local.*
