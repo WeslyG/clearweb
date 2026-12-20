@@ -1,0 +1,75 @@
+import { scope, publicUrl } from './lists.mjs';
+
+// This function runs inside an isolated test page. Return counts, never page text or URLs.
+function inspect({site,rules}) {
+  const visible = el => {
+    if (!el || !el.checkVisibility({opacityProperty:true, visibilityProperty:true})) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  };
+  const all = s => [...document.querySelectorAll(s)];
+  const text = document.body?.innerText.trim() || '';
+  const gate = /(?:я не робот|докажите, что вы не робот|подтвердите, что вы (?:человек|не робот)|проверка браузера|доступ ограничен|just a moment|verify you are human)/i;
+  const blocked = gate.test(document.title+' '+text.slice(0,380)) ||
+    /\/(showcaptcha|captcha|challenge)(?:[/?]|$)/i.test(location.pathname) ||
+    text.length<100 || (site.guard && !all(site.guard).some(visible));
+  const markers = all('button,span,small,div,p,label,[aria-label]').filter(e=>{
+    if (e.children.length>1 || e.closest('footer,nav,[data-marker="footer"]')) return false;
+    const value=(e.getAttribute('aria-label') || e.textContent).trim();
+    return value.length<120 && /^(?:(?:соц)?реклама|спонсорские товары|промо|sponsored|advertisement|о рекламодателе|информация о рекламе|реклама\s*[·•].*erid.*)$/i.test(value) && visible(e);
+  });
+  const signals = [...(site.signals||[]),'a[href*="erid=" i]', 'iframe[src*="/banners/"]'];
+  const candidates = new Set([...markers,...signals.flatMap(s=>all(s).filter(visible))]);
+  const hits = Object.fromEntries(rules.map(r=>[r.id,all(r.selector).filter(visible).length]));
+  const essential = 'h1,input[type="search"],#header-search,[id^="wishlist-toggle-"],[data-marker="item-title"],[data-ftid="bull_title"],[data-marker="item-view/item-price"],a[href="/my/cart"],[data-auto="cartButton"],.ListingItemTitle__link,.CardTitle,.story__title';
+  return {blocked:!!blocked,hits,signals:candidates.size,
+    controls:all(essential).filter(visible).length,
+    locked:document.body && getComputedStyle(document.body).overflowY==='hidden'};
+}
+
+export async function compare(page,site,rules) {
+  const before = await page.evaluate(inspect,{site,rules});
+  if (before.blocked) return {status:'unavailable'};
+  const style=await page.addStyleTag({content:rules.map(r=>r.css).join('\n')});
+  const after=await page.evaluate(inspect,{site,rules});
+  const remaining=rules.filter(r=>!r.style && after.hits[r.id]).length;
+  const lost=before.controls>after.controls;
+  const locked=rules.some(r=>r.style?.includes('overflow-y') && before.hits[r.id]) && after.locked;
+  const status=lost || locked || after.blocked ? 'regression' :
+    remaining || after.signals ? 'review' : 'ok';
+  await style.evaluate(el=>el.remove());
+  return {status,signalsBefore:before.signals,signalsAfter:after.signals,remaining,
+    lostControls:Math.max(0,before.controls-after.controls),locked:!!locked,hits:before.hits};
+}
+
+export function validDestination(site,url) {
+  const u = new URL(url);
+  return u.protocol==='https:' && !u.port && !u.username && !u.password &&
+    [site.domain,...(site.redirects||[])].some(d=>scope(u.hostname,d));
+}
+
+export async function nextPage(page,site) {
+  const f=site.follow;
+  const links=await page.locator(f.link).evaluateAll(nodes=>nodes.filter(a=>a.getBoundingClientRect().width>1).map(a=>a.href));
+  for (const href of links) {
+    try {
+      const u=new URL(href);
+      u.search=''; u.hash='';
+      if (u.pathname.startsWith(f.prefix) && (!f.pattern || new RegExp(f.pattern).test(u.pathname)))
+        return publicUrl(u,site).href;
+    } catch { /* Skip external and non-HTTP links. */ }
+  }
+}
+
+export function updateHistory(previous,results,rules,date) {
+  const history={...previous};
+  for (const r of rules) {
+    const rows=results.filter(x=>x.site===r.domain);
+    if (!rows.length) continue;
+    const old=previous[r.id] || {misses:0};
+    if (rows.some(x=>x.hits?.[r.id]>0)) history[r.id]={date,misses:0};
+    else if (rows.every(x=>x.hits)&&old.date!==date)
+      history[r.id]={date,misses:old.misses+1};
+  }
+  return history;
+}
