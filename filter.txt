@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.0.0
-! TimeUpdated: 2026-12-20T14:01:56Z
+! Version: 1.2.1.0
+! TimeUpdated: 2026-12-20T14:09:39Z
 ! Expires: 1 day
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -10,7 +10,12 @@ market.yandex.ru,market.ya.ru##[data-apiary-widget-name="@monetize/HeaderContent
 market.yandex.ru,market.ya.ru#$##HeaderDesktop:has(~ [data-apiary-widget-name="@monetize/HeaderContent"] [data-zone-name="headerPromoStreamer"]) { margin-top: 0 !important; }
 market.yandex.ru,market.ya.ru##[data-apiary-widget-name^="@monetize/HeroShowcase"]
 market.yandex.ru,market.ya.ru##[data-auto="SerpGrid"] > *:has([data-zone-name="recomMadv"])
-market.yandex.ru,market.ya.ru#$#[data-auto="SerpGrid"]:has([data-zone-name="recomMadv"]) > [style*="grid-row"][style*="grid-column"] { grid-area: auto !important; }
+! Только видеопосты в ленте. Галереи товаров остаются.
+market.yandex.ru,market.ya.ru##[data-auto="SerpGrid"] > *:has([data-apiary-widget-name="@marketfront/RecomContentVideoSnippet"]):not(:has([data-zone-name="productSnippet"]))
+market.yandex.ru,market.ya.ru#$#:is([data-auto="SerpGrid"]:has([data-zone-name="recomMadv"], [data-apiary-widget-name="@marketfront/RecomContentVideoSnippet"]), div:has(> [data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"] [data-apiary-widget-name="@marketfront/RecomContentVideoSnippet"]) > [data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"] [data-auto="SerpGrid"]) > [style*="grid-row"][style*="grid-column"] { grid-area: auto !important; }
+! Собираем группы по 24 ячейки в одну сетку, не затрагивая загрузчик.
+market.yandex.ru,market.ya.ru#$#[data-apiary-widget-name="@yandex-market/LazyLoader-market"] > div > div:has(> [data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"] > div > [data-apiary-widget-name="@light/CommonWidgetsFeedLayout"] > [data-auto="SerpGrid"] [data-apiary-widget-name="@marketfront/RecomContentVideoSnippet"]):not(:has(> :not(script, [data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"]))) { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; column-gap: 2px !important; }
+market.yandex.ru,market.ya.ru#$#[data-apiary-widget-name="@yandex-market/LazyLoader-market"] > div > div:has(> [data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"] > div > [data-apiary-widget-name="@light/CommonWidgetsFeedLayout"] > [data-auto="SerpGrid"] [data-apiary-widget-name="@marketfront/RecomContentVideoSnippet"]):not(:has(> :not(script, [data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"]))) :is([data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"], [data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"] > div, [data-apiary-widget-name="@light/CommonWidgetsFeedLayout"], [data-apiary-widget-name="@light/CommonWidgetsFeedLayout"] > [data-auto="SerpGrid"]) { display: contents !important; }
 ! Окно скидки, которое блокирует прокрутку, и значок акции.
 market.yandex.ru,market.ya.ru##[data-zone-name="fomoPopup"]
 market.yandex.ru,market.ya.ru#$#body:has([data-zone-name="fomoPopup"] [data-zone-name="confirmButton"]) { overflow-y: auto !important; padding-right: 0 !important; }

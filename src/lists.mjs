@@ -9,6 +9,12 @@ export const rulesForHost = (rules, host) => rules.filter(r => r.domains.some(d 
 const closeMusicAd = '[data-floating-ui-portal] [role="dialog"][aria-modal="true"][class*="CommunicationModal_root__"]:has([class*="CommunicationModal_disclaimer__"]) button[aria-label="Закрыть"][class*="CommunicationModal_closeButton__"]';
 const musicRule = `music.yandex.ru#%#//scriptlet('trusted-click-element', '${closeMusicAd}', 'clickType:native', '', '', '60')`;
 
+// Only wrappers in the standalone desktop video feed may lose their layout boxes.
+const batch='[data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"]';
+const layout='[data-apiary-widget-name="@light/CommonWidgetsFeedLayout"]';
+const feed=`[data-apiary-widget-name="@yandex-market/LazyLoader-market"] > div > div:has(> ${batch} > div > ${layout} > [data-auto="SerpGrid"] [data-apiary-widget-name="@marketfront/RecomContentVideoSnippet"]):not(:has(> :not(script, ${batch})))`;
+const wrappers=`${feed} :is(${batch}, ${batch} > div, ${layout}, ${layout} > [data-auto="SerpGrid"])`;
+
 export function publicUrl(url, site) {
   const u = new URL(url);
   const foodSearch = ['eda.yandex.ru','eda.yandex'].includes(u.hostname) && u.pathname==='/search';
@@ -80,6 +86,8 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
       const disk=targets.every(d=>d==='disk.yandex.ru'||d==='disk.ya.ru');
       const marketFix=market && (['grid-area: auto !important;',
         'overflow-y: auto !important; padding-right: 0 !important;'].includes(style) ||
+        (selector===feed && style==='display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; column-gap: 2px !important;') ||
+        (selector===wrappers && style==='display: contents !important;') ||
         (selector==='#HeaderDesktop:has(~ [data-apiary-widget-name="@monetize/HeaderContent"] [data-zone-name="headerPromoStreamer"])' && style==='margin-top: 0 !important;'));
       const diskFix=disk && selector==='html.m-client > body:not([style*="overflow"]):has(> #app > .root_page_listing > .root__wrapper > [data-testid="mf-smart-global-bar"])' &&
         style==='overflow: visible !important;';

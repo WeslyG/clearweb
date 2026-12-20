@@ -42,7 +42,9 @@ for (const domain of ['market.yandex.ru','market.ya.ru']) test(domain+' preserve
     assert.equal(await p.locator('[id^=wishlist-toggle-]:visible').count(),21);
     assert.equal(await p.locator('li:visible').count(),1);
     assert.equal(await p.locator('[data-auto=SerpGrid]>div:visible').evaluateAll(es=>es.every((e,i)=>e.offsetLeft-es[0].offsetLeft===i%6*100)),true);
-    assert.ok(rules.filter(rule=>rule.domains.includes(domain)).every(rule=>r.hits[rule.id]>0));
+    const regular=rules.filter(rule=>rule.domains.includes(domain) && (!rule.selector.includes('RecomContentVideoSnippet') || rule.style?.startsWith('grid-area')));
+    assert.equal(regular.length,8);
+    assert.ok(regular.every(rule=>r.hits[rule.id]>0));
     assert.equal(await p.locator('#HeaderDesktop').evaluate(e=>getComputedStyle(e).marginTop),'0px');
     assert.equal(await p.locator('#HeaderDesktop input').isVisible(),true);
     assert.equal(await p.locator('[data-zone-name=headerPromoStreamer]').isVisible(),false);
@@ -76,6 +78,56 @@ test(domain+' blocks late header insertion and replacement without reapplying CS
       return samples;
     });
     assert.deepEqual(samples,[[0,0],[0,0],[0,0]]);
+  });
+});
+
+for (const [domain,width] of [['market.ya.ru',1440],['market.yandex.ru',1024]])
+test(domain+' packs video-free batches across boundaries and preserves product videos',async()=>{
+  const chunk=(start,ads,clips)=>{
+    const items=Array.from({length:24},(_,i)=>{
+      const card=ads.includes(i)?'<div data-zone-name="recomMadv">Реклама</div>':clips.includes(i)
+        ? '<div data-apiary-widget-name="@marketfront/RecomContentVideoSnippet"><div data-zone-name="contentFeedPost">Ролик</div></div>'
+        : `<div data-zone-name="productSnippet"><button id="wishlist-toggle-${start+i}">Товар</button>
+            ${i===0?'<video width="80" height="45" controls></video>':''}</div>`;
+      return `<div style="grid-row:${1+Math.floor(i/6)};grid-column:${1+i%6}"><div data-apiary-widget-name="@light/CommonWidgetsFeedEntity">${card}</div></div>`;
+    }).join('');
+    return `<div data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"><div>
+      <div data-apiary-widget-name="@light/CommonWidgetsFeedLayout"><div data-auto="SerpGrid">${items}</div></div>
+    </div></div>`;
+  };
+  const html=`<style>[data-auto=SerpGrid]{display:grid;grid-template-columns:repeat(6,1fr);column-gap:2px}
+    [data-auto=SerpGrid]>div{min-height:100px}</style>
+    <div data-apiary-widget-name="@yandex-market/LazyLoader-market" style="width:${width}px"><div>
+      <div id="feed">${chunk(0,[8,17,21],[5,11])}<script></script>${chunk(24,[3,7,12,19],[10])}</div>
+    </div></div><div id="loader">Далее</div>
+    <div data-apiary-widget-name="@marketfront/RecomContentVideoSnippet" id="external">Вне ленты</div>`;
+  await fixture(domain,html,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.equal(r.lostControls,0);
+    const checkRows=async count=>{
+      const positions=await p.locator('#feed [data-auto=SerpGrid] > div:visible').evaluateAll(nodes=>
+        nodes.map(e=>{const b=e.getBoundingClientRect();return [b.left,b.top,b.width,b.height]}));
+      assert.equal(positions.length,count);
+      for (const [i,[x,y,w,h]] of positions.entries()) {
+        assert.ok(Math.abs(w-(width-10)/6)<0.1);
+        assert.ok(Math.abs(x-positions[0][0]-(i%6)*(w+2))<0.15);
+        assert.equal(y,positions[0][1]+Math.floor(i/6)*100);
+        assert.equal(h,100);
+      }
+      assert.equal(await p.locator('[id^=wishlist-toggle-]:visible').count(),count);
+      assert.equal(await p.getByText('Ролик',{exact:true}).filter({visible:true}).count(),0);
+      assert.equal(await p.locator('#loader').evaluate(e=>e.getBoundingClientRect().top),positions.at(-1)[1]+100);
+    };
+    await checkRows(38);
+    await p.locator('#feed').evaluate((e,html)=>e.insertAdjacentHTML('beforeend',html),chunk(48,[],[5,12]));
+    await checkRows(60);
+    await p.locator('#feed').evaluate((e,html)=>e.insertAdjacentHTML('beforeend',html),chunk(72,[],[]));
+    await checkRows(84);
+    assert.equal(await p.locator('video:visible').count(),4);
+    assert.equal(await p.locator('#external').isVisible(),true);
+    await p.locator('#feed').evaluate(e=>e.insertAdjacentHTML('beforeend','<aside>Другая секция</aside>'));
+    assert.equal(await p.locator('#feed').evaluate(e=>getComputedStyle(e).display),'block');
+    assert.equal(await p.locator('[data-auto=SerpGrid]').first().evaluate(e=>getComputedStyle(e).display),'grid');
   });
 });
 
