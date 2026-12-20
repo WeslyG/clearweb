@@ -241,6 +241,22 @@ test('Daily measures real wheel input with CSS and isolates a new scroll lock',a
   });
 });
 
+test('A delayed scroll or one consumed wheel event does not implicate the filter',async()=>{
+  await fixture('pikabu.ru','<article>Публикация</article>',async p=>{
+    const css=[{css:'.promo { display:none !important }'}];
+    await p.evaluate(()=>{
+      window.addEventListener('wheel',e=>{
+        e.preventDefault();
+        setTimeout(()=>window.scrollBy(0,240),650);
+      },{passive:false,once:true});
+    });
+    assert.equal(await scrollWithRules(p,css,500,700),'moved');
+    assert.equal(await p.evaluate(()=>scrollY),240);
+    await p.evaluate(()=>window.addEventListener('wheel',e=>e.preventDefault(),{passive:false,once:true}));
+    assert.equal(await scrollWithRules(p,css,500,0),'moved');
+  });
+});
+
 test('Daily recognizes an inner scroller and short content',async()=>{
   await fixture('pikabu.ru','<div id="list" style="position:fixed;inset:0;overflow:auto"><div style="height:2500px"></div></div>',async p=>{
     assert.equal(await scrollWithRules(p,[],500,0),'moved');

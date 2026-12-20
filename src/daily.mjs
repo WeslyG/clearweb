@@ -1,5 +1,5 @@
 // Measure actual wheel input. A nested list can scroll while the window stays put.
-async function wheel(page,delta) {
+async function wheel(page,delta,settleMs=0) {
   const {width,height}=page.viewportSize();
   const x=Math.floor(width/2), y=Math.floor(height/2);
   await page.mouse.move(x,y);
@@ -18,7 +18,9 @@ async function wheel(page,delta) {
   try {
     await page.mouse.wheel(0,delta);
     await page.waitForTimeout(500);
-    return await probe.evaluate(read=>read());
+    const early=await probe.evaluate(read=>read());
+    if (settleMs) await page.waitForTimeout(settleMs);
+    return early.moved || !settleMs ? early : await probe.evaluate(read=>read());
   } finally { await probe.dispose() }
 }
 
@@ -27,8 +29,9 @@ export async function scrollWithRules(page,rules,delta,settleMs=1100) {
   const style=content ? await page.addStyleTag({content}) : null;
   let result;
   try {
-    result=await wheel(page,delta);
-    if (settleMs) await page.waitForTimeout(settleMs);
+    result=await wheel(page,delta,settleMs);
+    // Wait for late movement and retry with CSS still active before blaming it.
+    if (!result.moved && result.room && style) result=await wheel(page,delta);
   } finally { if (style) await style.evaluate(el=>el.remove()) }
   if (result.moved) return 'moved';
   if (!result.room) return 'edge';
