@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import { scriptlets } from '@adguard/scriptlets';
 import { readFileSync } from 'node:fs';
 import { load,scope,publicUrl,rulesForHost } from '../src/lists.mjs';
-import { compare,nextPage,updateHistory } from '../src/probe.mjs';
+import { compare,nextPage,updateHistory,validDestination } from '../src/probe.mjs';
 
 const {rules,sites}=load();
 let browser;
@@ -32,15 +32,20 @@ test('metadata, domain boundaries and scope',()=>{
   for (const extra of ['##div','auto.ru##main','auto.ru##.ListingCars__aiChatBanner','auto.ru#%#alert(1)','||auto.ru^'])
     assert.throws(()=>load(raw+'\n'+extra));
 });
-test('Market: preserve products, close holes, unlock scroll and keep search',async()=>{
+for (const domain of ['market.yandex.ru','market.ya.ru']) test(domain+' preserves products, header and scroll',async()=>{
   const cards=Array.from({length:24},(_,i)=>'<div style="grid-row:'+(1+Math.floor(i/6))+';grid-column:'+(1+i%6)+'">'+
     ([8,17,21].includes(i)?'<div data-zone-name="recomMadv"><button>Реклама</button></div>':'<button id="wishlist-toggle-'+i+'">Товар</button>')+'</div>').join('');
-  await fixture('market.yandex.ru','<style>body{overflow:hidden}</style><div data-zone-name="fomoPopup"><button data-zone-name="confirmButton">Забрать</button></div><div data-apiary-widget-name="@monetize/HeroShowcase">Слайд</div><ul><li><a href="/kolesoprizov">Игра</a></li><li><a href="/my/cart">Корзина</a></li></ul><div data-auto="SerpGrid" style="display:grid;grid-template-columns:repeat(6,100px)">'+cards+'</div>',async(p,r)=>{
+  const header=`<div><div id="HeaderDesktop" style="margin-top:56px"><input type="search"></div>
+    <div data-apiary-widget-name="@monetize/HeaderContent"><div data-zone-name="headerPromoStreamer">Реклама</div></div></div>`;
+  await fixture(domain,header+'<style>body{overflow:hidden}</style><div data-zone-name="fomoPopup"><button data-zone-name="confirmButton">Забрать</button></div><div data-apiary-widget-name="@monetize/HeroShowcase">Слайд</div><ul><li><a href="/kolesoprizov">Игра</a></li><li><a href="/my/cart">Корзина</a></li></ul><div data-auto="SerpGrid" style="display:grid;grid-template-columns:repeat(6,100px)">'+cards+'</div>',async(p,r)=>{
     assert.equal(r.status,'ok');assert.equal(r.lostControls,0);assert.equal(r.locked,false);
     assert.equal(await p.locator('[id^=wishlist-toggle-]:visible').count(),21);
     assert.equal(await p.locator('li:visible').count(),1);
     assert.equal(await p.locator('[data-auto=SerpGrid]>div:visible').evaluateAll(es=>es.every((e,i)=>e.offsetLeft-es[0].offsetLeft===i%6*100)),true);
-    assert.ok(rules.filter(rule=>rule.domains.includes('market.yandex.ru')).every(rule=>r.hits[rule.id]>0));
+    assert.ok(rules.filter(rule=>rule.domains.includes(domain)).every(rule=>r.hits[rule.id]>0));
+    assert.equal(await p.locator('#HeaderDesktop').evaluate(e=>getComputedStyle(e).marginTop),'0px');
+    assert.equal(await p.locator('#HeaderDesktop input').isVisible(),true);
+    assert.equal(await p.locator('[data-zone-name=headerPromoStreamer]').isVisible(),false);
   });
 });
 test('Market: other dialogs stay locked',async()=>{
@@ -181,6 +186,8 @@ const orb='<a data-testid="orb-global-bar-monetization-item" href="https://360.y
 const storage='<div data-test-id="space-promo-block"><a data-testid="space-promo-block-button">Место</a></div>';
 const quota='<button data-testid="space-bar-block">Свободное место</button>';
 const accountPages={
+  '360.yandex.ru':['','<button>Выбор тарифа</button>'],
+  'forms.yandex.ru':['','<button>Создать форму</button>'],
   'mail.yandex.ru':[
     '<div class="NeuroexpertButton-m__withPromo--test"><button class="NeuroexpertButton-m__promo--test">Подключить</button></div><div data-testid="left-column_ecosystem-footer"><button aria-label="Приложение">Скачать</button></div>',
     '<button data-testid="left-column_compose-button">Написать</button><div class="qa-QuickActions-New">Письмо про Алису Про и +1 ТБ</div><button class="NeuroexpertButton-m__btn--test">Алиса</button>'
@@ -201,15 +208,98 @@ const accountPages={
   'contacts.yandex.ru':['','<button>Создать контакт</button>'],
   'boards.yandex.ru':['','<button>Создать доску</button>']
 };
-for (const [domain,[promo,keep]] of Object.entries(accountPages)) test(domain+' preserves account controls',async()=>{
-  await fixture(domain,`<div id="ads">${orb}${promo}</div><div id="keep">${keep}
+for (const [host,[promo,keep]] of Object.entries(accountPages))
+for (const domain of [host,host.replace('.yandex.ru','.ya.ru')]) test(domain+' preserves account controls',async()=>{
+  const ads=domain===host ? orb+promo : (orb+promo).replaceAll('360.yandex.ru','360.ya.ru');
+  await fixture(domain,`<div id="ads">${ads}</div><div id="keep">${keep}
     <button data-testid="orb-global-bar-user-button">Аккаунт</button>
+    <a data-testid="orb-global-bar-monetization-item" href="https://360.yandex.ru/my-space">Управлять тарифом</a>
     <a href="https://360.yandex.ru/premium-plans">Тарифы в настройках</a></div>`,async(p,r)=>{
     assert.equal(r.lostControls,0);
     assert.equal(await p.locator('#ads > :visible').count(),0);
     assert.equal(await p.locator('#keep *').filter({visible:false}).count(),0);
-    assert.ok(rules.filter(rule=>rule.domains.includes(domain)).every(rule=>r.hits[rule.id]===1));
+    const direct=rules.filter(rule=>rule.domains.includes(domain) && !rule.style);
+    assert.ok(direct.length && direct.every(rule=>r.hits[rule.id]===1));
   });
+});
+
+test('Short hosts share rules and stay inside their own service',async()=>{
+  for (const site of JSON.parse(readFileSync('sites.json','utf8')).filter(s=>s.aliases)) {
+    for (const alias of site.aliases) {
+      const short=sites.find(s=>s.domain===alias);
+      assert.ok(short);
+      const ids=host=>rules.filter(r=>r.domains.includes(host)).map(r=>r.id);
+      assert.deepEqual(ids(alias),ids(site.domain));
+      if (site.manual) {
+        assert.equal(short.manual,true);
+        assert.equal(short.pages,undefined);
+      } else {
+        assert.equal(new URL(short.pages[0]).hostname,alias);
+        assert.ok(validDestination(short,site.pages[0]));
+        assert.ok(!validDestination(short,'https://'+site.domain+'.example.com/'));
+      }
+    }
+  }
+  assert.throws(()=>publicUrl('https://eda.yandex.ru/search?query=food&uid=1',{domain:'eda.yandex.ru'}));
+  assert.throws(()=>publicUrl('https://eda.yandex.ru/account?query=food',{domain:'eda.yandex.ru'}));
+  await fixture('market.ya.ru',`<div data-auto="searchOrganic">
+    <a href="https://other.example/card/a">Чужой сайт</a>
+    <a href="https://market.yandex.ru/card/a?track=123">Товар</a></div>
+    <div id="HeaderDesktop" style="margin-top:8px">Поиск</div>
+    <div data-apiary-widget-name="@monetize/HeaderContent">Доставка</div>`,async(p,r,s)=>{
+    assert.equal(await nextPage(p,s),'https://market.yandex.ru/card/a');
+    assert.equal(await p.getByText('Доставка').isVisible(),true);
+    assert.equal(await p.locator('#HeaderDesktop').evaluate(e=>getComputedStyle(e).marginTop),'8px');
+  });
+});
+
+for (const domain of ['eda.yandex.ru','eda.yandex']) test(domain+' preserves restaurants and address dialog',async()=>{
+  const banner='<div><div class="urbanads-dark"><button>Реклама</button></div></div>';
+  const place='<article><span data-testid="place-snippet-title">Кафе</span><i data-testid="snippet-advertisement-icon">i</i></article>';
+  await fixture(domain,`<main><input data-testid="search-input">
+    <div id="carousel"><div><section>${banner.repeat(10)}</section><button>Вперёд</button></div></div>
+    <div><div><section>${banner}${place}</section></div></div>
+    <div role="dialog">Адрес доставки</div><button>Корзина</button>
+    <div data-testid="place-header-title">Выдача</div></main>
+    <footer><div data-footer-slot="appDownload"><section>Скачать</section></div>
+    <div data-footer-slot="staticLinks"><a href="/help">Помощь</a></div></footer>`,async(p,r)=>{
+    assert.equal(r.lostControls,0);
+    assert.equal(await p.locator('#carousel').isVisible(),false);
+    assert.equal(await p.getByText('Скачать').isVisible(),false);
+    assert.equal(await p.locator('article:visible, [role=dialog]:visible, footer a:visible').count(),3);
+    assert.equal(await p.getByText('Корзина').isVisible(),true);
+    assert.equal(await p.getByText('Реклама',{exact:true}).filter({visible:true}).count(),1);
+    assert.equal(r.status,'review');
+  });
+});
+
+for (const [domain,width,height] of [['disk.yandex.ru',2064,1297],['disk.ya.ru',1120,810]])
+test(domain+' keeps profile and quota in view while scrolling a long listing',async()=>{
+  const p=await browser.newPage({viewport:{width,height}});
+  try {
+    await p.setContent(`<!doctype html><html class="m-client"><style>
+      html,body{margin:0;overflow:auto}body,.root__wrapper{display:flex}#app{width:100%}
+      [data-testid=mf-smart-global-bar],.LeftColumn__Content{position:sticky;top:0;height:100vh;width:64px}
+      button{position:absolute;bottom:32px;width:32px;height:32px}article{height:54px}
+      </style><body><div id="app"><div class="root root_page_listing"><div class="root__wrapper">
+      <div data-testid="mf-smart-global-bar"><button data-testid="orb-global-bar-user-button">Я</button></div>
+      <div class="LeftColumn__Content"><button data-testid="space-bar-block">ГБ</button></div>
+      <main>${'<article>Файл</article>'.repeat(70)}</main></div></div></div></body></html>`);
+    const y=()=>p.locator('button').evaluateAll(buttons=>buttons.map(e=>e.getBoundingClientRect().top));
+    const initial=await y();
+    await p.evaluate(()=>window.scrollTo(0,innerHeight));
+    assert.ok((await y()).every(top=>top<0));
+    await p.addStyleTag({content:rulesForHost(rules,domain).map(r=>r.css).join('\n')});
+    for (const offset of [0,height,3500]) {
+      await p.evaluate(pos=>window.scrollTo(0,pos),offset);
+      assert.deepEqual(await y(),initial);
+    }
+    assert.ok(await p.locator('article').last().evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight));
+    await p.evaluate(()=>document.body.style.overflow='hidden');
+    assert.equal(await p.evaluate(()=>getComputedStyle(document.body).overflowY),'hidden');
+    await p.evaluate(()=>{document.body.removeAttribute('style');document.querySelector('.root').classList.remove('root_page_listing')});
+    assert.equal(await p.evaluate(()=>getComputedStyle(document.body).overflowY),'auto');
+  } finally { await p.close() }
 });
 
 test('Cloud: only dashboard promos disappear, resources, system messages and other sliders remain',async()=>{

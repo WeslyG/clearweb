@@ -11,13 +11,32 @@ const musicRule = `music.yandex.ru#%#//scriptlet('trusted-click-element', '${clo
 
 export function publicUrl(url, site) {
   const u = new URL(url);
+  const foodSearch = ['eda.yandex.ru','eda.yandex'].includes(u.hostname) && u.pathname==='/search';
   if (u.protocol !== 'https:' || u.port || u.username || u.password || u.hash ||
       !scope(u.hostname, site.domain) ||
-      [...u.searchParams.keys()].some(k => k !== 'text')) throw Error('Invalid public URL for ' + site.domain);
+      [...u.searchParams.keys()].some(k => k !== 'text' && !(foodSearch && k==='query'))) throw Error('Invalid public URL for ' + site.domain);
   return u;
 }
 
+// Keep one scenario per service. Report each host independently, including redirects.
+function expandSite({aliases=[],...site}) {
+  if (!Array.isArray(aliases)) throw Error('Invalid aliases for '+site.domain);
+  return [site,...aliases.map(domain=>{
+    const copy={...site,domain};
+    if (site.manual) return copy;
+    copy.pages=site.pages.map(url=>{
+      const u=publicUrl(url,site);
+      if (u.hostname!==site.domain) throw Error('Expected canonical host for '+url);
+      u.hostname=domain;
+      return u.href;
+    });
+    copy.redirects=[site.domain,...(site.redirects||[])];
+    return copy;
+  })];
+}
+
 export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.parse(readFileSync('sites.json','utf8'))) {
+  sites=sites.flatMap(expandSite);
   const domains = new Set();
   for (const site of sites) {
     if (!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(site.domain) || domains.has(site.domain) ||
@@ -53,9 +72,16 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
           !['##','#$#'].includes(item.separator.value)))) fail('Unapproved rule or domain');
     if (/[{}]|:remove\(|:has-text\(|:contains\(|url\s*\(/i.test(selector) ||
         /^(?:html|body|main|\*|#indexPageLayout)$/i.test(selector)) fail('Unsafe or non-native selector');
-    if (item.type === 'CssInjectionRule' && !['grid-area: auto !important;',
-        'overflow-y: auto !important; padding-right: 0 !important;'].includes(style))
-      fail('Review new CSS declarations before enabling them');
+    if (item.type === 'CssInjectionRule') {
+      const market=targets.every(d=>d==='market.yandex.ru'||d==='market.ya.ru');
+      const disk=targets.every(d=>d==='disk.yandex.ru'||d==='disk.ya.ru');
+      const marketFix=market && (['grid-area: auto !important;',
+        'overflow-y: auto !important; padding-right: 0 !important;'].includes(style) ||
+        (selector==='#HeaderDesktop:has(~ [data-apiary-widget-name="@monetize/HeaderContent"] [data-zone-name="headerPromoStreamer"])' && style==='margin-top: 0 !important;'));
+      const diskFix=disk && selector==='html.m-client > body:not([style*="overflow"]):has(> #app > .root_page_listing > .root__wrapper > [data-testid="mf-smart-global-bar"])' &&
+        style==='overflow: visible !important;';
+      if (!marketFix && !diskFix) fail('Review new CSS declarations before enabling them');
+    }
     for (const domain of targets) {
       const key = domain + '\n' + selector;
       if (seen.has(key)) fail('Duplicate selector');

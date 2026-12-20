@@ -64,8 +64,11 @@ export async function nextPage(page,site) {
     try {
       const u=new URL(href);
       u.search=''; u.hash='';
-      if (u.pathname.startsWith(f.prefix) && (!f.pattern || new RegExp(f.pattern).test(u.pathname)))
-        return publicUrl(u,site).href;
+      if (u.pathname.startsWith(f.prefix) && (!f.pattern || new RegExp(f.pattern).test(u.pathname))) {
+        // A short host can link directly to its canonical product page.
+        const domain=[site.domain,...(site.redirects||[])].find(d=>scope(u.hostname,d));
+        if (domain) return publicUrl(u,{domain}).href;
+      }
     } catch { /* Skip external and non-HTTP links. */ }
   }
 }

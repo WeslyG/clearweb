@@ -1,19 +1,25 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.1.0.0
-! TimeUpdated: 2026-12-20T13:44:11Z
+! Version: 1.2.0.0
+! TimeUpdated: 2026-12-20T14:01:56Z
 ! Expires: 1 day
 !
-! Яндекс Маркет. Верхняя карусель и рекламные плитки в рекомендациях.
-market.yandex.ru##[data-apiary-widget-name^="@monetize/HeroShowcase"]
-market.yandex.ru##[data-auto="SerpGrid"] > *:has([data-zone-name="recomMadv"])
-market.yandex.ru#$#[data-auto="SerpGrid"]:has([data-zone-name="recomMadv"]) > [style*="grid-row"][style*="grid-column"] { grid-area: auto !important; }
+! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
+market.yandex.ru,market.ya.ru##[data-apiary-widget-name="@monetize/HeaderContent"]:has([data-zone-name="headerPromoStreamer"])
+market.yandex.ru,market.ya.ru#$##HeaderDesktop:has(~ [data-apiary-widget-name="@monetize/HeaderContent"] [data-zone-name="headerPromoStreamer"]) { margin-top: 0 !important; }
+market.yandex.ru,market.ya.ru##[data-apiary-widget-name^="@monetize/HeroShowcase"]
+market.yandex.ru,market.ya.ru##[data-auto="SerpGrid"] > *:has([data-zone-name="recomMadv"])
+market.yandex.ru,market.ya.ru#$#[data-auto="SerpGrid"]:has([data-zone-name="recomMadv"]) > [style*="grid-row"][style*="grid-column"] { grid-area: auto !important; }
 ! Окно скидки, которое блокирует прокрутку, и значок акции.
-market.yandex.ru##[data-zone-name="fomoPopup"]
-market.yandex.ru#$#body:has([data-zone-name="fomoPopup"] [data-zone-name="confirmButton"]) { overflow-y: auto !important; padding-right: 0 !important; }
+market.yandex.ru,market.ya.ru##[data-zone-name="fomoPopup"]
+market.yandex.ru,market.ya.ru#$#body:has([data-zone-name="fomoPopup"] [data-zone-name="confirmButton"]) { overflow-y: auto !important; padding-right: 0 !important; }
 ! Колесо призов в меню.
-market.yandex.ru##li:has(> a[href^="/kolesoprizov"])
+market.yandex.ru,market.ya.ru##li:has(> a[href^="/kolesoprizov"])
+!
+! Яндекс Еда. Карусель UrbanAds и предложение скачать приложение.
+eda.yandex.ru,eda.yandex##main > div:has(> div:only-child > section > div > :is(.urbanads-dark, .urbanads-light)):not(:has(h2, article, [data-testid="place-snippet-title"]))
+eda.yandex.ru,eda.yandex##[data-footer-slot="appDownload"] > section
 !
 ! Музыка. Плашка Плюса под плеером и баннеры с явной маркировкой.
 music.yandex.ru##[class*="VibePageFreemiumBlock_root__"]
@@ -26,18 +32,20 @@ yandex.ru##a.catalog-grid-view__item[href*="advert_tag_id"]
 yandex.ru##.search-business-snippet-view .direct-advert-view
 !
 ! Яндекс 360. Предложение улучшить тариф в общей панели и доплата за место.
-boards.yandex.ru,calendar.yandex.ru,contacts.yandex.ru,disk.yandex.ru,docs.yandex.ru,mail.yandex.ru,telemost.yandex.ru##a[data-testid="orb-global-bar-monetization-item"][href^="https://360.yandex.ru/premium-plans"]
-disk.yandex.ru,docs.yandex.ru##[data-test-id="space-promo-block"]:has([data-testid="space-promo-block-button"])
+360.yandex.ru,360.ya.ru,boards.yandex.ru,boards.ya.ru,calendar.yandex.ru,calendar.ya.ru,contacts.yandex.ru,contacts.ya.ru,disk.yandex.ru,disk.ya.ru,docs.yandex.ru,docs.ya.ru,forms.yandex.ru,forms.ya.ru,mail.yandex.ru,mail.ya.ru,telemost.yandex.ru,telemost.ya.ru##a[data-testid="orb-global-bar-monetization-item"]:is([href^="https://360.yandex.ru/premium-plans"], [href^="https://360.ya.ru/premium-plans"])
+disk.yandex.ru,disk.ya.ru,docs.yandex.ru,docs.ya.ru##[data-test-id="space-promo-block"]:has([data-testid="space-promo-block-button"])
 ! Диск. Нижний Директ, отдельная рекламная колонка и установка приложения.
-disk.yandex.ru##.root__bottom-ad[data-testid="direct"]
-disk.yandex.ru##aside:has(> [class*="right-ad-column-module__content--"]:only-child [data-testid="right-ad-column-remove-ads"])
-disk.yandex.ru##.AppLink:has(a[href^="https://360.yandex.ru/disk/download"])
+disk.yandex.ru,disk.ya.ru##.root__bottom-ad[data-testid="direct"]
+disk.yandex.ru,disk.ya.ru##aside:has(> [class*="right-ad-column-module__content--"]:only-child [data-testid="right-ad-column-remove-ads"])
+disk.yandex.ru,disk.ya.ru##.AppLink:has(a:is([href^="https://360.yandex.ru/disk/download"], [href^="https://360.ya.ru/disk/download"]))
+! При прокрутке списка файлов Диска закрепляем панели относительно окна.
+disk.yandex.ru,disk.ya.ru#$#html.m-client > body:not([style*="overflow"]):has(> #app > .root_page_listing > .root__wrapper > [data-testid="mf-smart-global-bar"]) { overflow: visible !important; }
 ! Почта. Предложение Алисы Про и кнопка приложения под списком папок.
-mail.yandex.ru##[class*="NeuroexpertButton-m__withPromo--"]:has(button[class*="NeuroexpertButton-m__promo--"])
-mail.yandex.ru##[data-testid="left-column_ecosystem-footer"] button[aria-label="Приложение"]
+mail.yandex.ru,mail.ya.ru##[class*="NeuroexpertButton-m__withPromo--"]:has(button[class*="NeuroexpertButton-m__promo--"])
+mail.yandex.ru,mail.ya.ru##[data-testid="left-column_ecosystem-footer"] button[aria-label="Приложение"]
 ! Календарь и Телемост. Установка приложения и бизнес-тарифы.
-calendar.yandex.ru##[data-testid="calendar-main-banner"]:has(a[href*="/calendar/#download-app"])
-telemost.yandex.ru##a[data-testid="home-hub-business-tariffs"]
+calendar.yandex.ru,calendar.ya.ru##[data-testid="calendar-main-banner"]:has(a[href*="/calendar/#download-app"])
+telemost.yandex.ru,telemost.ya.ru##a[data-testid="home-hub-business-tariffs"]
 !
 ! Консоль Yandex Cloud. Промо, AI Studio, руководства и анонсы Preview на дашборде.
 console.yandex.cloud##[data-qa="console-dashboard-banner"].dashboard-banner-section:has([data-qa="dashboard-banner-action"]):not(:has([role="alert"], [role="status"]))
