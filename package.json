@@ -9,6 +9,8 @@
     "test": "node --test",
     "check": "node src/check.mjs",
     "daily": "node src/audit.mjs --daily",
+    "chrome": "node src/chrome.mjs",
+    "ready": "node src/ready.mjs",
     "audit": "node src/audit.mjs"
   },
   "devDependencies": {

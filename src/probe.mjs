@@ -1,7 +1,7 @@
 import { scope, publicUrl } from './lists.mjs';
 
 // This function runs inside an isolated test page. Return counts, never page text or URLs.
-function inspect({site,rules}) {
+function inspect({site,rules,measureUnique=false}) {
   const visible = el => {
     if (!el || !el.checkVisibility({opacityProperty:true, visibilityProperty:true})) return false;
     const r = el.getBoundingClientRect();
@@ -19,10 +19,28 @@ function inspect({site,rules}) {
     if (e.closest('a[href*="/mediakit/"],a[href="/ads"],a[href="/adbook/"],a[href^="//ads.vk.ru/"]')) return false;
     return value.length<120 && /^(?:(?:соц)?реклама|спонсорские товары|промо|sponsored|advertisement|о рекламодателе|информация о рекламе|реклама\s*[·•].*erid.*)$/i.test(value) && visible(e);
   });
-  const signals = [...(site.signals||[]),'a[href*="erid=" i]', 'iframe[src*="/banners/"]'];
+  // A substring match also flags ordinary product links with offerId.
+  const signals = [...(site.signals||[]),'a:is([href*="?erid=" i],[href*="&erid=" i])', 'iframe[src*="/banners/"]'];
   const matches=signals.map(s=>all(s).filter(visible));
   const candidates = new Set([...markers,...matches.flat()]);
-  const hits = Object.fromEntries(rules.map(r=>[r.id,all(r.selector).filter(visible).length]));
+  const hits={}, unique={};
+  const hiding=new Map(), owners=new Map();
+  for (const rule of rules) {
+    const nodes=all(rule.selector);
+    const shown=nodes.filter(visible);
+    hits[rule.id]=shown.length;
+    if (!measureUnique || rule.style || rule.scriptlet) continue;
+    hiding.set(rule.id,shown);
+    // An element matched by multiple hiding rules has no exclusive owner.
+    for (const node of nodes) owners.set(node,owners.has(node) ? null : rule.id);
+  }
+  for (const [id,nodes] of hiding) {
+    unique[id]=nodes.filter(node=>{
+      for (let el=node;el;el=el.parentElement)
+        if (owners.has(el) && owners.get(el)!==id) return false;
+      return true;
+    }).length;
+  }
   const essential = 'h1,input[type="search"],#header-search,[id^="wishlist-toggle-"],[data-marker="item-title"],[data-ftid="bull_title"],[data-marker="item-view/item-price"],a[href="/my/cart"],[data-auto="cartButton"],.ListingItemTitle__link,.CardTitle,.story__title';
   const controls=all(site.controls ? essential+','+site.controls : essential).filter(visible);
   const covered=controls.filter(el=>{
@@ -33,7 +51,7 @@ function inspect({site,rules}) {
     const hit=document.elementFromPoint(x,y);
     return hit && !el.contains(hit) && !hit.contains(el);
   }).length;
-  return {blocked:!!blocked,hits,signals:candidates.size,
+  return {blocked:!!blocked,hits,unique,signals:candidates.size,
     signalCounts:{labels:markers.length,site:matches.slice(0,-2).map(m=>m.length),erid:matches.at(-2).length,frames:matches.at(-1).length},
     controls:controls.length,covered,
     overflow:Math.max(0,(document.scrollingElement||document.documentElement).scrollWidth-innerWidth),
@@ -42,7 +60,7 @@ function inspect({site,rules}) {
 }
 
 export async function compare(page,site,rules) {
-  const before = await page.evaluate(inspect,{site,rules});
+  const before = await page.evaluate(inspect,{site,rules,measureUnique:true});
   if (before.blocked) return {status:'unavailable'};
   // Never click on live pages. A matching scriptlet target remains visible for review.
   const content=rules.filter(r=>r.css).map(r=>r.css).join('\n');
@@ -62,7 +80,7 @@ export async function compare(page,site,rules) {
   return {status,signalsBefore:before.signals,signalsAfter:after.signals,remaining,
     overflow,covered,lostInteraction:before.interactive && !after.interactive,blockedAfter:after.blocked,
     ...(after.signals && {unresolved:after.signalCounts}),
-    lostControls:Math.max(0,before.controls-after.controls),locked:!!locked,hits:before.hits};
+    lostControls:Math.max(0,before.controls-after.controls),locked:!!locked,hits:before.hits,unique:before.unique};
 }
 
 export function validDestination(site,url) {

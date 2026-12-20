@@ -168,6 +168,24 @@ test('Unknown ads produce review. Navigation is ignored. Detail URL is sanitized
     assert.equal(await nextPage(p,s),'https://pikabu.ru/story/post');
   });
 });
+test('Only independent visible hiding targets count toward the release budget',async()=>{
+  await fixture('pikabu.ru','<aside class="promo"><span class="badge">Акция</span></aside><div class="extra">Блок</div>',async(p,r,s)=>{
+    const hide=(id,selector)=>({id,selector,css:selector+' { display:none !important; }'});
+    const observed=await compare(p,s,[hide('outer','.promo'),hide('inner','.badge'),
+      hide('extra','.extra'),hide('same','div.extra')]);
+    assert.deepEqual(observed.hits,{outer:1,inner:1,extra:1,same:1});
+    assert.deepEqual(observed.unique,{outer:1,inner:0,extra:0,same:0});
+  });
+});
+test('Audit treats erid as a parameter and ignores product offerId',async()=>{
+  await fixture('market.yandex.ru','<a href="/reviews?offerId=123">Отзывы</a><a href="/card?a=1&amp;offerId=123">К товару</a>',async(p,r,s)=>{
+    assert.equal(r.signalsAfter,0);
+    await p.setContent('<p>'+'Товар '.repeat(30)+'</p><input id="header-search"><a href="/?erid=x">Один</a><a href="/?a=1&amp;ERID=y">Два</a>');
+    const marked=await compare(p,s,[]);
+    assert.equal(marked.unresolved.erid,2);
+    assert.equal(marked.status,'review');
+  });
+});
 test('4PDA follows the public headline, not a teaser or a comment link',async()=>{
   const site=sites.find(s=>s.domain==='4pda.to');
   assert.deepEqual(site.pages,['https://4pda.to/','https://4pda.to/forum/']);

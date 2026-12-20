@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {load} from '../src/lists.mjs';
+import {collectSite,chromeQueue,siteVerdict} from '../src/coverage.mjs';
+import {assessRelease,dailySizes,proofKey} from '../src/release.mjs';
+import {checkBudget,limits} from '../src/budget.mjs';
+
+const {sites,rules}=load();
+const site=domain=>sites.find(s=>s.domain===domain);
+const good=site('pikabu.ru'), bad=site('ozon.ru');
+const ok=(s,id)=>dailySizes.flatMap(({width})=>s.pages.flatMap((_,i)=>
+  (s.follow ? [i+1,'detail'] : [i+1]).flatMap(page=>['top','scroll'].map(pos=>({
+    site:s.domain,page,width,pos,status:'ok',hits:{[id]:1},unique:{[id]:1},
+  })))));
+
+test('Browser failure is isolated per viewport and never leaks an exception',async()=>{
+  const results=await collectSite(bad,dailySizes,async(s,size,rows)=>{
+    if (size.width===1500) throw Error('private payload');
+    rows.push(...ok(s,'a').filter(r=>r.width===size.width));
+  });
+  assert.equal(results.length,3);
+  assert.equal(results[0].status,'error');
+  assert.equal(results[1].status,'ok');
+  assert.ok(!JSON.stringify(results).includes('private payload'));
+  assert.equal(siteVerdict(bad,results,dailySizes),'incomplete');
+  const other=await collectSite(good,dailySizes,async(s,size,rows)=>{
+    rows.push(...ok(s,'b').filter(r=>r.width===size.width));
+  });
+  assert.equal(siteVerdict(good,other,dailySizes),'ok');
+});
+
+test('A hung viewport times out and the second width is still sampled',async()=>{
+  let closed=false;
+  const rows=await collectSite(bad,dailySizes,async(s,size,result,signal)=>{
+    if (size.width===1500) {
+      signal.addEventListener('abort',()=>{closed=true});
+      return new Promise(()=>{});
+    }
+    result.push(...ok(s,'b').filter(r=>r.width===size.width));
+  },30);
+  assert.ok(closed);
+  assert.deepEqual(rows.map(r=>r.status),['timeout','ok','ok']);
+});
+
+test('Chrome queue prioritizes both Market hosts and auto.ru, deduplicates pages and skips private services',()=>{
+  const manual=site('disk.ya.ru');
+  const rows=['ozon.ru','auto.ru','market.ya.ru','market.yandex.ru','disk.ya.ru','unknown.example']
+    .map(site=>({site,page:1,status:'unavailable',http:500}));
+  rows.push({site:'auto.ru',page:1,status:'timeout'},{site:'auto.ru',page:'detail',status:'no-detail'});
+  const result=chromeQueue(sites,rows);
+  assert.deepEqual(result.map(r=>r.domain),['market.yandex.ru','market.ya.ru','auto.ru','ozon.ru']);
+  assert.deepEqual(result[2].pages,[1,'detail']);
+  assert.equal(siteVerdict(manual,[],dailySizes),'manual');
+  assert.equal(siteVerdict(site('auto.ru'),rows,dailySizes),'incomplete');
+});
+
+test('A 500 blocks only that domain. Removing its edit preserves a verified fix',()=>{
+  const a={id:'a',domains:[good.domain],line:1}, b={id:'b',domains:[bad.domain],line:2};
+  const base={rules:[]}, candidate={rules:[a,b],sites:[good,bad]};
+  const now=Date.now(),completedAt=new Date(now).toISOString();
+  const proof={key:proofKey(good,candidate.rules),completedAt,rows:ok(good,'a')};
+  const failed={key:proofKey(bad,candidate.rules),completedAt,rows:[{site:bad.domain,page:1,status:'unavailable',http:500}]};
+  const proofs=new Map([[good.domain,proof],[bad.domain,failed]]);
+  const mixed=assessRelease(base,candidate,proofs,now);
+  assert.deepEqual(mixed.ready,[good.domain]);
+  assert.deepEqual(mixed.hold,[bad.domain]);
+  const clean={...candidate,rules:[a]};
+  assert.deepEqual(assessRelease(base,clean,proofs,now),{ready:[good.domain],hold:[],unproven:[]});
+  assert.deepEqual(assessRelease(base,clean,proofs,now+14400001).hold,[good.domain]);
+  assert.deepEqual(assessRelease(base,{...clean,rules:[{...a,id:'edited'}]},proofs,now).hold,[good.domain]);
+  proof.rows=ok(good,'a').map(row=>({...row,unique:{a:0}}));
+  assert.deepEqual(assessRelease(base,clean,proofs,now).unproven,[1]);
+  proof.rows.pop();
+  assert.deepEqual(assessRelease(base,clean,proofs,now).hold,[good.domain]);
+});
+
+test('Budget counts inherited selectors and rejects oversize or redundant rules',()=>{
+  assert.ok(checkBudget({sites,rules}).total<=limits.total);
+  const rule=(selector,host='yandex.ru')=>({domains:[host],selector,line:1});
+  const list=Array.from({length:limits.perHost},(_,i)=>rule('.item'+i));
+  assert.equal(checkBudget({sites,rules:list}).max,limits.perHost);
+  assert.throws(()=>checkBudget({sites,rules:[...list,rule('.extra','market.yandex.ru')]}),/host budget/);
+  assert.throws(()=>checkBudget({sites,rules:Array(limits.total+1).fill(list[0])}),/rule budget/);
+  assert.throws(()=>checkBudget({sites,rules:[rule('a:has(i)'.repeat(4))]}),/Simplify/);
+  assert.throws(()=>checkBudget({sites,rules:[rule('.x'),rule('.x','auto.ru')]}),/Merge/);
+});
