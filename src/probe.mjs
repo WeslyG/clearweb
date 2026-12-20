@@ -16,6 +16,7 @@ function inspect({site,rules}) {
   const markers = all('button,span,small,div,p,label,[aria-label]').filter(e=>{
     if (e.children.length>1 || e.closest('footer,nav,[data-marker="footer"]')) return false;
     const value=(e.getAttribute('aria-label') || e.textContent).trim();
+    if (e.closest('a[href*="/mediakit/"],a[href="/ads"],a[href="/adbook/"],a[href^="//ads.vk.ru/"]')) return false;
     return value.length<120 && /^(?:(?:соц)?реклама|спонсорские товары|промо|sponsored|advertisement|о рекламодателе|информация о рекламе|реклама\s*[·•].*erid.*)$/i.test(value) && visible(e);
   });
   const signals = [...(site.signals||[]),'a[href*="erid=" i]', 'iframe[src*="/banners/"]'];

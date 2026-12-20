@@ -57,7 +57,7 @@ const date=new Date().toISOString().slice(0,10);
 mkdirSync('reports',{recursive:true});
 const state='reports/history.json';
 const history=updateHistory(existsSync(state)?JSON.parse(readFileSync(state,'utf8')):{},results,rules,date);
-const stale=rules.filter(r=>history[r.id]?.misses>=3).map(r=>r.line);
+const stale=rules.filter(r=>targets.some(s=>s.domain===r.domain) && history[r.id]?.misses>=3).map(r=>r.line);
 writeFileSync(state,JSON.stringify(history,null,2));
 writeFileSync('reports/latest.json',JSON.stringify({date,version,results,stale},null,2));
 const summary=['# Clearweb '+date+' · '+version,'','| Сайт | Страница | Итог | Сигналы до → после | Строки с совпадениями |','|---|---|---|---|---|'];
