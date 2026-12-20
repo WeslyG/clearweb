@@ -5,6 +5,7 @@ import { scriptlets } from '@adguard/scriptlets';
 import { readFileSync } from 'node:fs';
 import { load,scope,publicUrl,rulesForHost } from '../src/lists.mjs';
 import { compare,nextPage,updateHistory,validDestination } from '../src/probe.mjs';
+import { changesSince,scrollWithRules,withScroll } from '../src/daily.mjs';
 
 const {rules,sites}=load();
 let browser;
@@ -167,6 +168,17 @@ test('Unknown ads produce review. Navigation is ignored. Detail URL is sanitized
     assert.equal(await nextPage(p,s),'https://pikabu.ru/story/post');
   });
 });
+test('4PDA follows the public headline, not a teaser or a comment link',async()=>{
+  const site=sites.find(s=>s.domain==='4pda.to');
+  assert.deepEqual(site.pages,['https://4pda.to/','https://4pda.to/forum/']);
+  const base=site.pages[0]+'2026/01/01/';
+  await fixture(site.domain,`<article class="post"><a href="${base}1/#comments">Комментарии</a>
+    <h2><a href="${base}2/?src=test">Материал</a></h2></article>
+    <a href="/forum/index.php?showforum=1">Раздел</a>`,async(p,r,s)=>{
+    assert.equal(await nextPage(p,s),base+'2/');
+    assert.equal(await p.locator(s.controls).count(),2);
+  });
+});
 test('Never age rules on captcha or count two runs on one day',async()=>{
   await fixture('auto.ru','<div>Я не робот</div>',async(p,r)=>assert.equal(r.status,'unavailable'));
   const rs=[{id:'a',domains:['test.ru']}], rows=[{site:'test.ru',hits:{a:0}}];
@@ -178,6 +190,66 @@ test('Never age rules on captcha or count two runs on one day',async()=>{
   h=updateHistory(h,rows,rs,'four');
   assert.equal(h.a.misses,3);
   assert.equal(updateHistory(h,[{site:'test.ru',hits:{a:1}}],rs,'five').a.misses,0);
+});
+
+test('Daily compares matching viewports, including lost access and new signals',()=>{
+  const sample={site:'example.org',page:1,width:1120,pos:'top',status:'ok',signalsAfter:0,hits:{a:1}};
+  const wide={...sample,width:1500};
+  assert.deepEqual(changesSince([sample,wide],[wide,sample]),[]);
+  const changes=changesSince([sample,wide],[
+    {...wide,hits:{a:0},signalsAfter:1,status:'review'},
+    {site:sample.site,page:1,width:1120,status:'unavailable',http:403},
+  ]);
+  assert.equal(changes.length,2);
+  assert.deepEqual(changes[0].changed,['status','signalsAfter','hits']);
+  assert.equal(changes[1].from,'ok');
+  assert.equal(changes[1].to,'unavailable');
+  assert.equal(withScroll({...sample,status:'regression'},'uncertain').status,'regression');
+  assert.equal(withScroll(sample,'uncertain').status,'review');
+  assert.equal(withScroll({status:'unavailable'},'blocked').status,'unavailable');
+});
+
+test('Daily measures real wheel input with CSS and isolates a new scroll lock',async()=>{
+  await fixture('pikabu.ru','<article>Публикация</article>',async(p,r)=>{
+    assert.equal(await scrollWithRules(p,[],500,0),'moved');
+    assert.equal(await scrollWithRules(p,[],-500,0),'moved');
+    const locked=await scrollWithRules(p,[{css:'html { overflow: hidden !important }'}],500,0);
+    assert.equal(locked,'blocked');
+    assert.equal(withScroll(r,locked).status,'regression');
+    assert.equal(await p.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'visible');
+    await p.addStyleTag({content:'html { overflow: hidden }'});
+    await p.evaluate(()=>scrollTo(0,0));
+    assert.equal(await scrollWithRules(p,[],500,0),'uncertain');
+  });
+});
+
+test('Daily recognizes an inner scroller and short content',async()=>{
+  await fixture('pikabu.ru','<div id="list" style="position:fixed;inset:0;overflow:auto"><div style="height:2500px"></div></div>',async p=>{
+    assert.equal(await scrollWithRules(p,[],500,0),'moved');
+    assert.equal(await p.evaluate(()=>scrollY),0);
+    await p.evaluate(()=>document.querySelector('#list').scrollTop=0);
+    await p.addStyleTag({content:'html,body {overflow:hidden; height:100%; min-height:0; margin:0}'});
+    const lock=[{css:'#list {overflow-y:hidden !important}'}];
+    assert.equal(await scrollWithRules(p,lock,500,0),'blocked');
+    await p.setContent('<p>Короткая страница</p>');
+    assert.equal(await scrollWithRules(p,[],500,0),'edge');
+  });
+});
+
+test('Unexpected page widening, covered controls and loss of interaction prevent a clean result',async()=>{
+  await fixture('pikabu.ru','<div id="box">Контент</div><div id="cover"></div>',async(p,r,s)=>{
+    const check=css=>compare(p,s,[{css,selector:'#box',style:css,id:'example'}]);
+    const wider=await check('#box { width: 4000px }');
+    assert.equal(wider.status,'regression');
+    assert.ok(wider.overflow>8);
+    const covered=await check('#cover {position:fixed;inset:0;z-index:10}');
+    assert.ok(covered.covered>0);
+    assert.equal(covered.status,'review');
+    const disabled=await check('input { display: none }');
+    assert.equal(disabled.status,'regression');
+    assert.equal(disabled.lostInteraction,true);
+    assert.equal(await p.locator('input').isVisible(),true);
+  });
 });
 
 test('Only the agreed Music scriptlet and explicit existing domains are allowed',()=>{

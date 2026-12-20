@@ -1,0 +1,63 @@
+// Measure actual wheel input. A nested list can scroll while the window stays put.
+async function wheel(page,delta) {
+  const {width,height}=page.viewportSize();
+  const x=Math.floor(width/2), y=Math.floor(height/2);
+  await page.mouse.move(x,y);
+  const probe=await page.evaluateHandle(({x,y,down})=>{
+    const elements=new Set([document.scrollingElement||document.documentElement]);
+    for (let el=document.elementFromPoint(x,y);el;el=el.parentElement) {
+      if (/auto|scroll|hidden/.test(getComputedStyle(el).overflowY)) elements.add(el);
+    }
+    const starts=[...elements].filter(Boolean).map(el=>[el,el.scrollTop]);
+    const room=starts.some(([el,top])=>down ? el.scrollHeight-el.clientHeight-top>2 : top>2);
+    return ()=>({
+      room,
+      moved:starts.some(([el,top])=>el.isConnected && (down ? el.scrollTop>top : el.scrollTop<top)),
+    });
+  },{x,y,down:delta>0});
+  try {
+    await page.mouse.wheel(0,delta);
+    await page.waitForTimeout(500);
+    return await probe.evaluate(read=>read());
+  } finally { await probe.dispose() }
+}
+
+export async function scrollWithRules(page,rules,delta,settleMs=1100) {
+  const content=rules.filter(r=>r.css).map(r=>r.css).join('\n');
+  const style=content ? await page.addStyleTag({content}) : null;
+  let result;
+  try {
+    result=await wheel(page,delta);
+    if (settleMs) await page.waitForTimeout(settleMs);
+  } finally { if (style) await style.evaluate(el=>el.remove()) }
+  if (result.moved) return 'moved';
+  if (!result.room) return 'edge';
+  // A pre-existing dialog or a map can consume the wheel. Compare without our CSS.
+  if (style && (await wheel(page,delta)).moved) return 'blocked';
+  return 'uncertain';
+}
+
+export function withScroll(row,scroll) {
+  if (!scroll || !row.hits) return row;
+  const status=scroll==='blocked' ? 'regression' :
+    scroll==='uncertain' && row.status==='ok' ? 'review' : row.status;
+  return {...row,status,scroll};
+}
+
+// Compare like-for-like samples. Changed counts are leads for review, never edits.
+export function changesSince(previous,current) {
+  const key=r=>[r.site,r.page,r.width,r.pos||'top'].join('/');
+  const index=new Map(previous.map(row=>[key(row),row]));
+  const changes=[];
+  for (const row of current) {
+    const old=index.get(key(row));
+    if (!old || row.status==='manual') continue;
+    const fields=['status','signalsBefore','signalsAfter','remaining','lostControls','lostInteraction','covered','overflow','scroll','http'];
+    const changed=fields.filter(k=>row[k]!==old[k]);
+    if (JSON.stringify(old.unresolved)!==JSON.stringify(row.unresolved)) changed.push('unresolved');
+    if (Object.keys(row.hits||{}).some(id=>Object.hasOwn(old.hits||{},id) &&
+        Boolean(old.hits[id])!==Boolean(row.hits[id]))) changed.push('hits');
+    if (changed.length) changes.push({sample:key(row),changed,from:old.status,to:row.status});
+  }
+  return changes;
+}

@@ -24,9 +24,20 @@ function inspect({site,rules}) {
   const candidates = new Set([...markers,...matches.flat()]);
   const hits = Object.fromEntries(rules.map(r=>[r.id,all(r.selector).filter(visible).length]));
   const essential = 'h1,input[type="search"],#header-search,[id^="wishlist-toggle-"],[data-marker="item-title"],[data-ftid="bull_title"],[data-marker="item-view/item-price"],a[href="/my/cart"],[data-auto="cartButton"],.ListingItemTitle__link,.CardTitle,.story__title';
+  const controls=all(site.controls ? essential+','+site.controls : essential).filter(visible);
+  const covered=controls.filter(el=>{
+    if (!el.matches('a,button,input,[role="button"]')) return false;
+    const {left,top,width,height}=el.getBoundingClientRect();
+    const x=left+width/2, y=top+height/2;
+    if (x<0 || x>=innerWidth || y<0 || y>=innerHeight) return false;
+    const hit=document.elementFromPoint(x,y);
+    return hit && !el.contains(hit) && !hit.contains(el);
+  }).length;
   return {blocked:!!blocked,hits,signals:candidates.size,
     signalCounts:{labels:markers.length,site:matches.slice(0,-2).map(m=>m.length),erid:matches.at(-2).length,frames:matches.at(-1).length},
-    controls:all(site.controls ? essential+','+site.controls : essential).filter(visible).length,
+    controls:controls.length,covered,
+    overflow:Math.max(0,(document.scrollingElement||document.documentElement).scrollWidth-innerWidth),
+    interactive:all('a[href],button,input,[role="button"]').some(visible),
     locked:document.body && getComputedStyle(document.body).overflowY==='hidden'};
 }
 
@@ -42,11 +53,14 @@ export async function compare(page,site,rules) {
     finally { await style.evaluate(el=>el.remove()) }
   }
   const remaining=rules.filter(r=>!r.style && after.hits[r.id]).length;
-  const lost=before.controls>after.controls;
+  const lost=before.controls>after.controls || (before.interactive && !after.interactive);
+  const overflow=Math.max(0,after.overflow-before.overflow);
+  const covered=Math.max(0,after.covered-before.covered);
   const locked=rules.some(r=>r.style?.includes('overflow-y') && before.hits[r.id]) && after.locked;
-  const status=lost || locked || after.blocked ? 'regression' :
-    remaining || after.signals ? 'review' : 'ok';
+  const status=lost || locked || after.blocked || overflow>8 ? 'regression' :
+    remaining || after.signals || covered ? 'review' : 'ok';
   return {status,signalsBefore:before.signals,signalsAfter:after.signals,remaining,
+    overflow,covered,lostInteraction:before.interactive && !after.interactive,blockedAfter:after.blocked,
     ...(after.signals && {unresolved:after.signalCounts}),
     lostControls:Math.max(0,before.controls-after.controls),locked:!!locked,hits:before.hits};
 }
