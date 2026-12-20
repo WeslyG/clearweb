@@ -20,4 +20,5 @@ body:
     id: environment
     attributes:
       label: Браузер, блокировщик и версия списка
-      placeholder: Chrome, расширение AdGuard, Clearweb 1.0.0.0
+      description: Для всплывающих окон Яндекс Музыки укажите, видна ли у Clearweb метка `#trusted` в разделе «Собственные».
+      placeholder: Chrome, расширение AdGuard, Clearweb x.x.x.x
