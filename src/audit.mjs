@@ -44,6 +44,14 @@ async function run(site) {
         await page.waitForTimeout(1600);
         const b=await compare(page,site,active);
         for (const [pos,x] of [['top',a],['scroll',b]]) results.push({...key,pos,...x});
+        if (i===0 && site.recheckHomeSeconds && b.status!=='unavailable') {
+          await page.mouse.wheel(0,-1650);
+          await page.waitForTimeout(site.recheckHomeSeconds*1000);
+          const late=validDestination(site,page.url())
+            ? await compare(page,site,rulesForHost(rules,new URL(page.url()).hostname))
+            : {status:'unavailable'};
+          results.push({...key,pos:'late',...late});
+        }
       } catch(e) {
         results.push({...key,status:e.name==='TimeoutError'?'timeout':'unavailable'});
       }

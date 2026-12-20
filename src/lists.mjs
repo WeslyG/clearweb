@@ -46,6 +46,9 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
       throw Error('Invalid or repeated site: ' + site.domain);
     domains.add(site.domain);
     for (const page of site.pages || []) publicUrl(page,site);
+    if ('recheckHomeSeconds' in site && (site.manual || !Number.isInteger(site.recheckHomeSeconds) ||
+        site.recheckHomeSeconds<1 || site.recheckHomeSeconds>120))
+      throw Error('Invalid delayed check: '+site.domain);
     if (site.follow) {
       const {from,link,prefix,pattern} = site.follow;
       if (!site.pages[from] || !link || !prefix?.startsWith('/')) throw Error('Invalid follow: ' + site.domain);

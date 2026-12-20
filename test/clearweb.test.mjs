@@ -48,6 +48,37 @@ for (const domain of ['market.yandex.ru','market.ya.ru']) test(domain+' preserve
     assert.equal(await p.locator('[data-zone-name=headerPromoStreamer]').isVisible(),false);
   });
 });
+for (const domain of ['market.yandex.ru','market.ya.ru'])
+test(domain+' blocks late header insertion and replacement without reapplying CSS',async()=>{
+  await fixture(domain,`<div id="layout"><div id="HeaderDesktop"><input type="search"></div></div>
+    <style>#HeaderDesktop.reserved{margin-top:56px}</style>`,async(p,r,site)=>{
+    assert.equal(site.recheckHomeSeconds,60);
+    assert.equal(r.status,'ok');
+    const samples=await p.evaluate(async()=>{
+      const layout=document.querySelector('#layout'),header=document.querySelector('#HeaderDesktop');
+      const search=header.querySelector('input');
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+      const start=search.getBoundingClientRect().top, samples=[];
+      for (let i=0;i<3;i++) {
+        await frame();
+        const ad=document.createElement('div');
+        ad.dataset.apiaryWidgetName='@monetize/HeaderContent';
+        ad.id='changing-id-'+i;
+        layout.append(ad);
+        await frame();
+        header.classList.add('reserved');
+        ad.innerHTML='<div data-zone-name="headerPromoStreamer" style="height:56px">Реклама</div>';
+        await frame();
+        samples.push([ad.getBoundingClientRect().height,search.getBoundingClientRect().top-start]);
+        ad.remove();
+        header.classList.remove('reserved');
+      }
+      return samples;
+    });
+    assert.deepEqual(samples,[[0,0],[0,0],[0,0]]);
+  });
+});
+
 test('Market: other dialogs stay locked',async()=>{
   await fixture('market.yandex.ru','<style>body{overflow:hidden}</style><div data-zone-name="fomoPopup">Значок</div><button data-zone-name="confirmButton">Адрес</button>',async p=>{
     assert.equal(await p.evaluate(()=>getComputedStyle(document.body).overflowY),'hidden');
