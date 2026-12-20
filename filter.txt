@@ -1,0 +1,37 @@
+! Title: Clearweb
+! Description: Точечная очистка сайтов Рунета для AdGuard
+! Homepage: https://github.com/WeslyG/clearweb
+! Version: 1.0.0.0
+! TimeUpdated: 2026-12-20T13:07:00Z
+! Expires: 1 day
+!
+! Яндекс Маркет. Верхняя карусель и рекламные плитки в рекомендациях.
+market.yandex.ru##[data-apiary-widget-name^="@monetize/HeroShowcase"]
+market.yandex.ru##[data-auto="SerpGrid"] > *:has([data-zone-name="recomMadv"])
+market.yandex.ru#$#[data-auto="SerpGrid"]:has([data-zone-name="recomMadv"]) > [style*="grid-row"][style*="grid-column"] { grid-area: auto !important; }
+! Окно скидки, которое блокирует прокрутку, и значок акции.
+market.yandex.ru##[data-zone-name="fomoPopup"]
+market.yandex.ru#$#body:has([data-zone-name="fomoPopup"] [data-zone-name="confirmButton"]) { overflow-y: auto !important; padding-right: 0 !important; }
+! Колесо призов в меню.
+market.yandex.ru##li:has(> a[href^="/kolesoprizov"])
+!
+! Авто.ру. Промо подбора с ИИ и розыгрыш погашения кредита.
+auto.ru##.ListingCars__aiChatBanner
+auto.ru##[class^="CreditPromoBanner-"]:has(a[href*="/promo/loan-giveaway/"])
+!
+! Дром. Убираем контейнер, только если фрейм баннера в нём один.
+drom.ru##div:has(> iframe[src^="https://cdn.flavii.ru/banners/"]:only-child)
+!
+! Авито. Распродажа и баннер Автотеки в разделе транспорта.
+avito.ru##[data-marker="main-page-hero/slot"]:has([data-marker="main-page-hero/promo"])
+avito.ru##[data-marker="promo-widget"]:has([data-marker="search-widget/vertical-promo-autoteka-rec"])
+!
+! Пикабу. Боковое меню промокодов.
+pikabu.ru##.promocodes-menu
+!
+! Ozon и М.Видео. Сезонные рекламные витрины.
+ozon.ru##[data-widget="seasonWidget"]
+mvideo.ru##mvid-main-banner
+!
+! Яндекс. Только ссылка на товар с маркировкой в ленте.
+ya.ru##a.post-product-clickout[href*="erid=" i]

@@ -1,0 +1,17 @@
+{
+  "name": "clearweb",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node src/check.mjs",
+    "audit": "node src/audit.mjs"
+  },
+  "devDependencies": {
+    "@adguard/agtree": "5.0.1",
+    "playwright": "1.66.1"
+  }
+}
