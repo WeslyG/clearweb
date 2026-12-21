@@ -19,22 +19,23 @@ export function chromeEvidence(site,rules,proof,now=Date.now()) {
 }
 
 // A signed-in check supplies evidence only for its own CSS, never for a missed
-// public page. Store no private routes, order IDs or account details.
-export function orderEvidence(site,rules,proof,now=Date.now()) {
-  if (!site.manualChecks?.includes('orders')) return;
-  return checkVisits(site,rules,proof,now,'orders');
+// public page. Store no private routes, IDs or account details.
+const privateViews={orders:['list','order'],profile:['menu']};
+export function manualEvidence(site,rules,proof,check,now=Date.now()) {
+  if (!site.manualChecks?.includes(check) || !Object.hasOwn(privateViews,check)) return;
+  return checkVisits(site,rules,proof,now,check);
 }
 
 function checkVisits(site,rules,proof,now,manualCheck) {
-  const c=manualCheck ? proof?.orders : proof?.chrome;
+  const c=proof?.[manualCheck || 'chrome'];
   if (!c || site.manual || c.status!=='ok' || c.run!==proof.completedAt ||
       c.key!==proof.key || proof.key!==proofKey(site,rules) ||
       !Number.isFinite(Date.parse(c.run)) || now-Date.parse(c.run)>4*3600000 ||
       !Number.isFinite(Date.parse(c.checkedAt)) || Date.parse(c.checkedAt)>now ||
       Date.parse(c.checkedAt)<Date.parse(c.run) || !Array.isArray(c.samples)) return;
-  const pages=manualCheck ? ['list','order'] : pageIds(site);
+  const pages=manualCheck ? privateViews[manualCheck] : pageIds(site);
   const pending=new Set(dailySizes.flatMap(({width})=>pages.map(page=>width+'/'+page)));
-  const css=rulesForHost(rules,site.domain).filter(r=>r.css && !r.scriptlet && r.manualCheck===manualCheck);
+  const css=rulesForHost(rules,site.domain).filter(r=>(r.css || r.extended) && !r.scriptlet && r.manualCheck===manualCheck);
   const observed=new Set();
   for (const sample of c.samples) {
     if (!sample || !pending.delete(sample.visit) || sample.scroll!=='both' ||
@@ -43,7 +44,7 @@ function checkVisits(site,rules,proof,now,manualCheck) {
     for (const [id,count] of Object.entries(sample.effects)) {
       const rule=css.find(r=>r.id===id);
       if (!rule || !Number.isSafeInteger(count) || count<1) return;
-      if (manualCheck && rule.selector.includes('[data-auto="order-item"] >')!==sample.visit.endsWith('/order')) return;
+      if (manualCheck==='orders' && rule.selector.includes('[data-auto="order-item"] >')!==sample.visit.endsWith('/order')) return;
       observed.add(id);
     }
   }
@@ -67,7 +68,7 @@ export function assessRelease(base,candidate,proofs,now=Date.now()) {
   const added=candidate.rules.filter(r=>!base.rules.some(b=>b.id===r.id));
   const removed=base.rules.filter(r=>!candidate.rules.some(b=>b.id===r.id));
   const affected=new Set([...added,...removed].flatMap(r=>r.domains));
-  const ready=[],hold=[],chrome=new Map(),orders=new Map();
+  const ready=[],hold=[],chrome=new Map(),manual=new Map(),checkedHosts={};
   for (const domain of affected) {
     const site=candidate.sites.find(s=>s.domain===domain);
     const proof=proofs.get(domain);
@@ -83,18 +84,19 @@ export function assessRelease(base,candidate,proofs,now=Date.now()) {
       if (!checked) { hold.push(domain); continue }
       chrome.set(domain,checked);
     }
-    if ([...added,...removed].some(r=>r.manualCheck==='orders' && r.domains.includes(domain))) {
-      const checked=orderEvidence(site,candidate.rules,proof,now);
+    const check=[...added,...removed].find(r=>r.manualCheck && r.domains.includes(domain))?.manualCheck;
+    if (check) {
+      const checked=manualEvidence(site,candidate.rules,proof,check,now);
       if (!checked) { hold.push(domain); continue }
-      orders.set(domain,checked);
+      manual.set(domain,checked);
+      (checkedHosts[check]??=[]).push(domain);
     }
     ready.push(domain);
   }
   const unproven=added.filter(r=>{
-    if (r.manualCheck) return !r.domains.every(d=>orders.get(d)?.has(r.id));
+    if (r.manualCheck) return !r.domains.every(d=>manual.get(d)?.has(r.id));
     return !r.domains.some(d=>ready.includes(d) && (chrome.get(d)?.has(r.id) ||
       proofs.get(d).rows.some(row=>row.site===d && evidence(r,row)>0)));
   }).map(r=>r.line);
-  return {ready,hold,unproven,...(chrome.size ? {viaChrome:[...chrome.keys()]} : {}),
-    ...(orders.size ? {orders:[...orders.keys()]} : {})};
+  return {ready,hold,unproven,...(chrome.size ? {viaChrome:[...chrome.keys()]} : {}),...checkedHosts};
 }

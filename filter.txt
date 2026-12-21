@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.4.1
-! TimeUpdated: 2026-12-21T13:46:30Z
+! Version: 1.2.5.0
+! TimeUpdated: 2026-12-21T14:08:28Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -81,6 +81,8 @@ avito.ru##[class*="top_main"]:has(> [class*="sideContent_main"] [data-marker="si
 avito.ru#$#[class*="top_main"]:has(> [class*="sideContent_main"] [data-marker="side-block"] a[data-marker="side-block/business360-button"]):not(:has(> [class*="sideContent_main"] :is(form, input, button, [data-marker="item-photo"], a[href]:not([href*="/business360"])))) > [class*="mainContent_main"]:has([data-marker="visual-rubricator"]) { width: 100% !important; }
 avito.ru#$#[class*="top_main"]:has(> [class*="sideContent_main"] [data-marker="side-block"] a[data-marker="side-block/business360-button"]):not(:has(> [class*="sideContent_main"] :is(form, input, button, [data-marker="item-photo"], a[href]:not([href*="/business360"])))) > [class*="mainContent_main"] [data-marker="visual-rubricator"] [class*="gridMain"]:has(> a[data-marker^="visual-rubricator/block-"]) { display: grid !important; max-width: none !important; grid-template-rows: none !important; }
 avito.ru##[data-marker="promo-widget"]:has([data-marker="search-widget/vertical-promo-autoteka-rec"])
+! Авито. Только отдельная метка «Новое» рядом со ссылкой в меню профиля.
+avito.ru#?#[data-marker="profile-sidebar"] a.js-sidebar-menu-list-item-link + div:last-child:not([role]):not(:has(*)):contains(/^Новое$/)
 !
 ! Пикабу. Боковое меню промокодов.
 pikabu.ru##.promocodes-menu

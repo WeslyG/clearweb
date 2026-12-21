@@ -122,7 +122,7 @@ test('Chrome must also verify delayed ads and cannot attest a trusted command',(
 test('Signed-in order evidence is separate from public Market checks and scoped to both hosts',()=>{
   const added=rules.filter(r=>r.manualCheck==='orders');
   assert.equal(added.length,3);
-  const base={rules:rules.filter(r=>!r.manualCheck)};
+  const base={rules:rules.filter(r=>r.manualCheck!=='orders')};
   const now=Date.now(),run=new Date(now).toISOString(),proofs=new Map();
   const check=()=>assessRelease(base,{rules,sites},proofs,now);
   const domains=['market.yandex.ru','market.ya.ru'];
@@ -153,6 +153,23 @@ test('Signed-in order evidence is separate from public Market checks and scoped 
   assert.deepEqual(check().hold,[domains[0]]);
   first.rows[0].status='regression';
   assert.deepEqual(check().hold,[domains[0]]);
+});
+
+test('Avito profile needs its own evidence at both widths and cannot replace the catalogue',()=>{
+  const s=site('avito.ru'),domain=s.domain,fix=rules.find(r=>r.manualCheck==='profile');
+  const base={rules:rules.filter(r=>r!==fix)};
+  const now=Date.now(),run=new Date(now).toISOString(),key=proofKey(s,rules);
+  const profile={key,run,status:'ok',checkedAt:run,samples:dailySizes.map(({width})=>({
+    visit:width+'/menu',scroll:'both',effects:{[fix.id]:2}
+  }))};
+  const rows=ok(s,fix.id);
+  const check=data=>assessRelease(base,{rules,sites},new Map([[domain,{key,completedAt:run,rows,...data}]]),now);
+  assert.deepEqual(check({profile}),{ready:[domain],hold:[],unproven:[],profile:[domain]});
+  assert.deepEqual(check({chrome:profile,orders:profile}).hold,[domain]);
+  assert.deepEqual(check({profile:{...profile,samples:profile.samples.slice(1)}}).hold,[domain]);
+  assert.deepEqual(check({profile:{...profile,samples:profile.samples.map(v=>({...v,effects:{}}))}}).unproven,[fix.line]);
+  rows[0].status='unavailable';
+  assert.deepEqual(check({profile}).hold,[domain]);
 });
 
 test('A CSS match alone cannot justify release. A measured change on one width can',()=>{

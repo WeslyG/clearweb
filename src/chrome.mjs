@@ -1,7 +1,7 @@
 import { readFileSync,existsSync,writeFileSync } from 'node:fs';
 import { load,rulesForHost } from './lists.mjs';
 import { chromeQueue } from './coverage.mjs';
-import { chromeEvidence,orderEvidence } from './release.mjs';
+import { chromeEvidence,manualEvidence } from './release.mjs';
 
 // The local agent opens temporary tabs through the normal Chrome interface.
 // This helper has no access to profiles, cookies or browser automation ports.
@@ -18,14 +18,14 @@ const saved=existsSync(file) && JSON.parse(readFileSync(file,'utf8'));
 const results=saved?.run===run ? saved.results : {};
 const receipt=domain=>dir+'/by-site/'+domain+'.chrome.json';
 let confirmation;
-const orders=args[0]==='--verify-orders';
-if (focused && (args[0]==='--verify' || orders)) {
+const manual=args[0]?.match(/^--verify-(orders|profile)$/)?.[1];
+if (focused && (args[0]==='--verify' || manual)) {
   const [,domain,scroll,...visits]=args;
   const site=sites.find(s=>s.domain===domain);
-  if (orders ? !site?.manualChecks?.includes('orders') : !queue.some(q=>q.domain===domain))
+  if (manual ? !site?.manualChecks?.includes(manual) : !queue.some(q=>q.domain===domain))
     throw Error('Expected a configured domain for this check');
   const proof=JSON.parse(readFileSync(dir+'/by-site/'+domain+'.json','utf8'));
-  const css=rulesForHost(rules,domain).filter(r=>r.css);
+  const css=rulesForHost(rules,domain).filter(r=>r.css || r.extended);
   const samples=visits.map(value=>{
     const [key,...counts]=value.split(':');
     const [visit,late,...extra]=key.split('+');
@@ -41,10 +41,10 @@ if (focused && (args[0]==='--verify' || orders)) {
     return {visit,scroll,effects,...(late ? {late:Number(late)} : {})};
   });
   confirmation={key:proof.key,run:proof.completedAt,checkedAt:new Date().toISOString(),status:'ok',samples};
-  if (orders) {
-    if (!orderEvidence(site,rules,{...proof,orders:confirmation})) throw Error('Check order list and detail at both widths');
-    writeFileSync(dir+'/by-site/'+domain+'.orders.json',JSON.stringify(confirmation,null,2));
-    console.log(domain,'orders checked separately');
+  if (manual) {
+    if (!manualEvidence(site,rules,{...proof,[manual]:confirmation},manual)) throw Error('Check '+manual+' at both widths');
+    writeFileSync(dir+'/by-site/'+domain+'.'+manual+'.json',JSON.stringify(confirmation,null,2));
+    console.log(domain,manual,'checked separately');
     args.length=0;
   } else {
     if (!chromeEvidence(site,rules,{...proof,chrome:confirmation}))

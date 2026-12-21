@@ -9,6 +9,10 @@ export const rulesForHost = (rules, host) => rules.filter(r => r.domains.some(d 
 const closeMusicAd = '[data-floating-ui-portal] [role="dialog"][aria-modal="true"][class*="CommunicationModal_root__"]:has([class*="CommunicationModal_disclaimer__"]) button[aria-label="Закрыть"][class*="CommunicationModal_closeButton__"]';
 const musicRule = `music.yandex.ru#%#//scriptlet('trusted-click-element', '${closeMusicAd}', 'clickType:native', '', '', '60')`;
 
+// Profile counters have the same structure. Only this exact text check needs ExtendedCss.
+const avitoBadge='avito.ru#?#[data-marker="profile-sidebar"] a.js-sidebar-menu-list-item-link + div:last-child:not([role]):not(:has(*)):contains(/^Новое$/)';
+const manualHosts=new Map([['market.yandex.ru','orders'],['market.ya.ru','orders'],['avito.ru','profile']]);
+
 // Only wrappers in the standalone desktop video feed may lose their layout boxes.
 const batch='[data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"]';
 const layout='[data-apiary-widget-name="@light/CommonWidgetsFeedLayout"]';
@@ -64,9 +68,9 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
           !Array.isArray(site.pages) || !site.pages.length))
       throw Error('Invalid or repeated site: ' + site.domain);
     domains.add(site.domain);
-    if ('manualChecks' in site && (!['market.yandex.ru','market.ya.ru'].includes(site.domain) ||
+    if ('manualChecks' in site && (!manualHosts.has(site.domain) ||
         site.manual || !Array.isArray(site.manualChecks) || site.manualChecks.length!==1 ||
-        site.manualChecks[0]!=='orders')) throw Error('Unknown manual check');
+        site.manualChecks[0]!==manualHosts.get(site.domain))) throw Error('Unknown manual check');
     for (const page of site.pages || []) publicUrl(page,site);
     if ('recheckHomeSeconds' in site && (site.manual || !Number.isInteger(site.recheckHomeSeconds) ||
         site.recheckHomeSeconds<1 || site.recheckHomeSeconds>120))
@@ -91,14 +95,16 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
     const item = RuleParser.parse(line);
     const targets = item.domains?.children?.map(d=>d.value) || [];
     const trusted = item.type === 'ScriptletInjectionRule' && line === musicRule;
+    const badge = item.type==='ElementHidingRule' && line===avitoBadge &&
+      sites.some(s=>s.domain==='avito.ru' && s.manualChecks?.includes('profile'));
     const selector = trusted ? closeMusicAd : item.body?.selectorList?.value;
     const style = item.body?.declarationList?.value;
     const fail = msg => { throw Error('filter.txt:'+(i+1)+' '+msg) };
     if (!targets.length || targets.some(d=>!domains.has(d)) || item.exception ||
         !line.startsWith(targets.join(',')+item.separator.value) || !selector ||
-        (!trusted && (!['ElementHidingRule','CssInjectionRule'].includes(item.type) ||
+        (!trusted && !badge && (!['ElementHidingRule','CssInjectionRule'].includes(item.type) ||
           !['##','#$#'].includes(item.separator.value)))) fail('Unapproved rule or domain');
-    if (/[{}]|:remove\(|:has-text\(|:contains\(|url\s*\(/i.test(selector) ||
+    if ((!badge && /[{}]|:remove\(|:has-text\(|:contains\(|url\s*\(/i.test(selector)) ||
         /^(?:html|body|main|\*|#indexPageLayout)$/i.test(selector)) fail('Unsafe or non-native selector');
     if (item.type === 'CssInjectionRule') {
       const market=targets.every(d=>d==='market.yandex.ru'||d==='market.ya.ru');
@@ -126,7 +132,10 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
         /^\[data-auto="(?:order-group|orders|order-item)"\]/.test(selector) &&
         targets.every(d=>sites.find(s=>s.domain===d)?.manualChecks?.includes('orders')))
       rule.manualCheck='orders';
-    if (trusted) {
+    if (badge) {
+      rule.manualCheck='profile';
+      rule.extended=true;
+    } else if (trusted) {
       const [name,...args]=item.body.children[0].children.map(p=>p.value.slice(1,-1));
       rule.scriptlet={name,args};
     } else rule.css=selector+' { '+(style || 'display: none !important;')+' }';

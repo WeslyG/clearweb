@@ -1,16 +1,24 @@
 import { load } from './lists.mjs';
 import { checkBudget } from './budget.mjs';
 import { chromium } from 'playwright';
+import { createRequire } from 'node:module';
 const {version,rules,sites} = load();
 const browser = await chromium.launch({channel:process.env.CLEARWEB_CHANNEL || undefined});
 try {
   const page = await browser.newPage();
-  const selectors=await page.evaluate(list=>list.map(s=>{
+  if (rules.some(r=>r.extended))
+    await page.addScriptTag({path:createRequire(import.meta.url).resolve('@adguard/extended-css')});
+  const selectors=await page.evaluate(list=>list.map(({selector:s,extended})=>{
+    if (extended) {
+      const result=window.ExtendedCss.ExtendedCss.validate(s);
+      if (!result.ok) throw Error(result.error);
+      return s;
+    }
     if (!CSS.supports('selector('+s+')')) throw Error('Invalid selector '+s);
     const sheet=new CSSStyleSheet();
     sheet.insertRule(s+' {}');
     return sheet.cssRules[0].selectorText;
-  }),rules.map(r=>r.selector));
+  }),rules);
   const counts=checkBudget({rules,sites},selectors);
   console.log(counts.total+' rules • peak '+counts.max+' on '+counts.host);
   for (const selector of sites.flatMap(s=>[s.guard,s.controls,s.follow?.link,...(s.signals||[])]).filter(Boolean)) {
@@ -20,5 +28,6 @@ try {
     },selector)) throw Error('Invalid selector '+selector);
   }
   const trusted=rules.filter(r=>r.scriptlet).length;
-  console.log('Clearweb '+version+' • '+sites.length+' domains • '+(rules.length-trusted)+' CSS • '+trusted+' trusted scriptlet(s) • 0 network rules');
+  const extended=rules.filter(r=>r.extended).length;
+  console.log('Clearweb '+version+' • '+sites.length+' domains • '+(rules.length-trusted-extended)+' CSS • '+extended+' ExtendedCss • '+trusted+' trusted scriptlet(s) • 0 network rules');
 } finally { await browser.close() }

@@ -94,6 +94,8 @@ function measureStyles(tag,rules) {
 }
 
 export async function compare(page,site,rules) {
+  // Profile-only ExtendedCss is exercised with AdGuard on offline fixtures.
+  rules=rules.filter(r=>!r.extended);
   const before = await page.evaluate(inspect,{site,rules,measureUnique:true});
   if (before.blocked) return {status:'unavailable'};
   // Never click on live pages. A matching scriptlet target remains visible for review.

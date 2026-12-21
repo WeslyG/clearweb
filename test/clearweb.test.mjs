@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { scriptlets } from '@adguard/scriptlets';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { load,scope,publicUrl,rulesForHost } from '../src/lists.mjs';
 import { compare,nextPage,updateHistory,validDestination } from '../src/probe.mjs';
 import { changesSince,scrollWithRules,withScroll } from '../src/daily.mjs';
@@ -296,10 +297,66 @@ for (const [domain,[ad,good]] of Object.entries(fixtures)) test(domain+' preserv
   await fixture(domain,'<div id="ads">'+ad+'</div>'+good,async(p,r)=>{
     assert.equal(await p.locator('#ads > :visible').count(),0);
     assert.equal(await p.locator('.keep').isVisible(),true);
-    assert.ok(rulesForHost(rules,domain).filter(rule=>!rule.style).every(rule=>r.hits[rule.id]>0));
+    assert.ok(rulesForHost(rules,domain).filter(rule=>!rule.style && !rule.manualCheck).every(rule=>r.hits[rule.id]>0));
     assert.equal(r.lostControls,0);
   });
 });
+test('Avito permits only the reviewed ExtendedCss selector and profile scope',()=>{
+  const raw=readFileSync('filter.txt','utf8');
+  const line=raw.split(/\r?\n/).find(s=>s.startsWith('avito.ru#?#'));
+  assert.ok(line);
+  for (const changed of [line.replace('avito.ru','drom.ru'),line.replace('#?#','##'),
+    line.replace('/^Новое$/','Новое'),line.replace('[data-marker="profile-sidebar"] ',''),line+' *'])
+    assert.throws(()=>load(raw.replace(line,()=>changed)));
+});
+
+test('Avito uses ExtendedCss only on separate New badges and keeps unread counters',async()=>{
+  const link='<a href="#section" class="js-sidebar-menu-list-item-link">Пункт</a>';
+  const row=badge=>'<li>'+link+badge+'</li>';
+  const badge='<div class="badge">Новое</div>';
+  const html=`<style>li{line-height:24px}li div{display:inline-flex;height:16px}</style>
+    <ul data-marker="profile-sidebar">
+      ${row(badge)}${row('<div>7</div>')}${row('<div>Новое сообщение</div>')}
+      ${row('<div><button>Новое</button></div>')}${row('<div role="button">Новое</div>')}
+      <li><a href="#other" class="js-sidebar-menu-list-item-link">Новое</a><div></div></li>
+      ${row(badge)}
+    </ul><ul>${row('<div>Новое</div>')}</ul>`;
+  await fixture('avito.ru',html,async(p,r,s)=>{
+    const rule=rulesForHost(rules,s.domain).find(x=>x.extended);
+    assert.equal(rule.manualCheck,'profile');
+    assert.deepEqual(s.manualChecks,['profile']);
+    assert.equal(r.hits[rule.id],undefined);
+    assert.equal(r.lostControls,0);
+    await p.addScriptTag({path:createRequire(import.meta.url).resolve('@adguard/extended-css')});
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      const geometry=()=>p.locator('li a').evaluateAll(links=>links.map(e=>{
+        const {top,height,width}=e.getBoundingClientRect();
+        return [top,height,width];
+      }));
+      const before=await geometry();
+      assert.equal(await p.locator('.badge:visible').count(),2);
+      const applied=await p.evaluateHandle(selector=>{
+        const engine=new window.ExtendedCss.ExtendedCss({styleSheet:selector+' {display:none!important;}'});
+        engine.apply();
+        return engine;
+      },rule.selector);
+      try {
+        await p.locator('.badge:visible').waitFor({state:'hidden'});
+        assert.deepEqual(await geometry(),before);
+        assert.equal(await p.locator('li a:visible').count(),8);
+        assert.deepEqual(await p.locator('li > div:visible').allTextContents(),['7','Новое сообщение','Новое','Новое','Новое']);
+        await p.locator('li').first().evaluate((el,html)=>{el.lastElementChild.outerHTML=html},badge);
+        await p.locator('li').first().locator('.badge').waitFor({state:'hidden',timeout:2500});
+        assert.deepEqual(await geometry(),before);
+      } finally {
+        await applied.evaluate(engine=>engine.dispose());
+        await applied.dispose();
+      }
+    }
+  });
+});
+
 test('Avito limits each declaration to its own selector',()=>{
   const raw=readFileSync('filter.txt','utf8');
   const styles=rulesForHost(rules,'avito.ru').filter(r=>r.style);
