@@ -50,7 +50,7 @@ for (const domain of ['market.yandex.ru','market.ya.ru']) test(domain+' preserve
     assert.equal(await p.locator('[id^=wishlist-toggle-]:visible').count(),21);
     assert.equal(await p.locator('li:visible').count(),1);
     assert.equal(await p.locator('[data-auto=SerpGrid]>div:visible').evaluateAll(es=>es.every((e,i)=>e.offsetLeft-es[0].offsetLeft===i%6*100)),true);
-    const regular=rules.filter(rule=>rule.domains.includes(domain) && (!rule.selector.includes('RecomContentVideoSnippet') || rule.style?.startsWith('grid-area')));
+    const regular=rules.filter(rule=>rule.domains.includes(domain) && !rule.manualCheck && (!rule.selector.includes('RecomContentVideoSnippet') || rule.style?.startsWith('grid-area')));
     assert.equal(regular.length,8);
     assert.ok(regular.every(rule=>r.hits[rule.id]>0));
     assert.equal(await p.locator('#HeaderDesktop').evaluate(e=>getComputedStyle(e).marginTop),'0px');
@@ -138,6 +138,92 @@ test(domain+' packs video-free batches across boundaries and preserves product v
     assert.equal(await p.locator('[data-auto=SerpGrid]').first().evaluate(e=>getComputedStyle(e).display),'grid');
   });
 });
+
+// Fictional examples. No signed-in routes, order identifiers or customer data.
+const offerMarkup=`<div data-zone-name="insuranceWidget"><div data-auto="AddonsView"><div>
+  <div role="button" tabindex="0"><span data-auto="AddonsViewInfo">Защитить покупку</span></div>
+  <div><span data-auto="template-money">Цена</span></div>
+</div></div></div>`;
+const addInsurance=(offer=offerMarkup)=>`<div data-auto="AddonsBlockView" data-zone-name="addonsBlock">
+  <div>${offer}<div><div></div></div></div></div>`;
+const services=(extra='')=>`<div data-zone-name="widgetsCarouselBlock"><div>
+  <div>Предложения</div><ul><li><div data-zone-name="serviceWidget">${addInsurance()}</div></li>${extra}</ul>
+</div></div>`;
+const scrollInsurance=(extra='')=>`<div data-auto="HorizontalScroll">
+  <div data-auto="horizontal-scroll-arrow-left"><button>Назад</button></div>
+  <div><div data-auto="AddonsBlockHorizontalView" data-zone-name="addonsBlock">${offerMarkup}${extra}</div></div>
+  <div data-auto="horizontal-scroll-arrow-right"><button>Вперёд</button></div></div>`;
+
+for (const domain of ['market.yandex.ru','market.ya.ru']) {
+  test(domain+' removes standalone insurance offers and closes the gaps in orders',async()=>{
+    const markup=`<style>
+      [data-auto=order-group]>div,[data-auto=order-item]{display:flex;flex-direction:column}
+      [data-auto=order-group] header{height:74px}article{height:84px}
+      [data-auto=order-group] [data-auto=AddonsBlockView]{height:65px}
+      [data-zone-name=widgetsCarouselBlock]{height:444px}#history{margin-top:16px}
+      [data-auto=HorizontalScroll]{margin:8px -16px 0;height:96px}
+      [data-auto=order-item]{margin:0 16px}#product{height:136px}
+      </style><main data-auto="orders">
+      <ul><li data-auto="order-group"><div><header><a href="#detail">Статус</a></header>
+        <article data-auto="orderSnippet"><a href="#detail">Открыть заказ</a></article>${addInsurance()}</div></li></ul>
+      <div id="rating">Оценка</div>${services()}<div id="history">История</div>
+      <section id="detail"><div data-auto="order-timeline">Доставка</div>
+        <div data-auto="order-item"><div id="product"><a href="#product">Товар</a></div>${scrollInsurance()}</div>
+        <div data-auto="order-summary">Итого</div><div data-auto="order-documents-links"><a href="#receipt">Чек</a></div>
+        <button id="support">Поддержка</button></section>
+      </main>`;
+    await fixture(domain,markup,async(p,r,s)=>{
+      const active=rulesForHost(rules,domain).filter(rule=>rule.manualCheck==='orders');
+      assert.deepEqual(s.manualChecks,['orders']);
+      assert.equal(active.length,3);
+      assert.equal(r.status,'ok');
+      for (const rule of active) assert.equal(r.unique[rule.id],1);
+      assert.deepEqual(updateHistory({},[{site:domain,hits:r.hits}],active,'today'),{});
+      for (const width of [1500,1120]) {
+        await p.setViewportSize({width,height:810});
+        assert.equal(await p.locator('[data-zone-name=insuranceWidget]:visible').count(),0);
+        assert.equal(await p.locator('main a:visible,main button:visible').count(),5);
+        assert.deepEqual(await p.evaluate(()=>{
+          const rect=s=>document.querySelector(s).getBoundingClientRect();
+          return [rect('[data-auto=order-group]').height,rect('#history').top-rect('#rating').bottom,
+            rect('[data-auto=order-item]').height,document.documentElement.scrollWidth-innerWidth];
+        }),[158,16,136,0]);
+        await p.getByText('Открыть заказ').click();
+        assert.ok(p.url().endsWith('#detail'));
+        await p.getByText('Чек').click({trial:true});
+        await p.locator('#support').click({trial:true});
+        await p.evaluate(()=>scrollTo(0,0));
+        await p.mouse.wheel(0,480);
+        await p.waitForFunction(()=>scrollY>0);
+        await p.mouse.wheel(0,-800);
+        await p.waitForFunction(()=>scrollY===0);
+      }
+      for (const selector of ['[data-auto=AddonsBlockView]','[data-zone-name=widgetsCarouselBlock]','[data-auto=HorizontalScroll]']) {
+        await p.locator(selector).first().evaluate(e=>e.replaceWith(e.cloneNode(true)));
+        assert.equal(await p.locator(selector+':visible').count(),0);
+      }
+    });
+  });
+  test(domain+' keeps documents, existing insurance and mixed order services',async()=>{
+    const policy=offerMarkup.replace('role="button"','role="status"').replace('Защитить покупку','Полис оформлен');
+    const mixed=offerMarkup+'<div data-zone-name="otherService">Доставка</div>';
+    const receipt=offerMarkup.replace('Защитить покупку','<a href="#policy">Скачать полис</a>');
+    const markup=`<main data-auto="orders"><div data-auto="order-group">
+      ${addInsurance(policy)}${addInsurance(mixed)}${addInsurance(receipt)}
+      ${addInsurance(offerMarkup.replace('template-money','template-literal'))}</div>
+      ${services('<li><a href="#help">Помощь</a></li>')}
+      <div data-auto="order-item">${scrollInsurance('<div>Другая услуга</div>')}</div>
+      <aside>${addInsurance()}</aside></main>`;
+    await fixture(domain,markup,async(p,r)=>{
+      assert.equal(await p.locator('main [data-zone-name=insuranceWidget]:visible').count(),7);
+      assert.equal(await p.getByText('Полис оформлен').isVisible(),true);
+      await p.getByText('Скачать полис').click({trial:true});
+      await p.getByText('Помощь').click({trial:true});
+      assert.equal(await p.getByText('Другая услуга').isVisible(),true);
+      assert.equal(r.lostControls,0);
+    });
+  });
+}
 
 test('Market: other dialogs stay locked',async()=>{
   await fixture('market.yandex.ru','<style>body{overflow:hidden}</style><div data-zone-name="fomoPopup">Значок</div><button data-zone-name="confirmButton">Адрес</button>',async p=>{

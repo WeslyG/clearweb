@@ -128,7 +128,7 @@ const state=dir+'/history.json';
 const chrome=chromeQueue(targets,results);
 const verdicts=Object.fromEntries(targets.map(s=>[s.domain,siteVerdict(s,results,sizes)]));
 const history=updateHistory(existsSync(state)?JSON.parse(readFileSync(state,'utf8')):{},results,rules,date);
-const stale=rules.filter(r=>targets.some(s=>!s.manual && r.domains.includes(s.domain)) && history[r.id]?.misses>=3).map(r=>r.line);
+const stale=rules.filter(r=>!r.manualCheck && targets.some(s=>!s.manual && r.domains.includes(s.domain)) && history[r.id]?.misses>=3).map(r=>r.line);
 writeFileSync(state,JSON.stringify(history,null,2));
 const latest=dir+'/latest.json';
 const previous=daily && !focused && existsSync(latest) ? JSON.parse(readFileSync(latest,'utf8')) : null;

@@ -64,6 +64,9 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
           !Array.isArray(site.pages) || !site.pages.length))
       throw Error('Invalid or repeated site: ' + site.domain);
     domains.add(site.domain);
+    if ('manualChecks' in site && (!['market.yandex.ru','market.ya.ru'].includes(site.domain) ||
+        site.manual || !Array.isArray(site.manualChecks) || site.manualChecks.length!==1 ||
+        site.manualChecks[0]!=='orders')) throw Error('Unknown manual check');
     for (const page of site.pages || []) publicUrl(page,site);
     if ('recheckHomeSeconds' in site && (site.manual || !Number.isInteger(site.recheckHomeSeconds) ||
         site.recheckHomeSeconds<1 || site.recheckHomeSeconds>120))
@@ -118,6 +121,10 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
     }
     const id = createHash('sha256').update(line).digest('hex').slice(0,12);
     const rule = {domains:targets,selector,style,id,line:i+1};
+    // Signed-in orders share the Market hosts with the public catalogue.
+    if (!trusted && !style && selector.includes('[data-zone-name="insuranceWidget"]') &&
+        targets.every(d=>sites.find(s=>s.domain===d)?.manualChecks?.includes('orders')))
+      rule.manualCheck='orders';
     if (trusted) {
       const [name,...args]=item.body.children[0].children.map(p=>p.value.slice(1,-1));
       rule.scriptlet={name,args};

@@ -1,7 +1,7 @@
 import { readFileSync,existsSync,writeFileSync } from 'node:fs';
 import { load,rulesForHost } from './lists.mjs';
 import { chromeQueue } from './coverage.mjs';
-import { chromeEvidence } from './release.mjs';
+import { chromeEvidence,orderEvidence } from './release.mjs';
 
 // The local agent opens temporary tabs through the normal Chrome interface.
 // This helper has no access to profiles, cookies or browser automation ports.
@@ -18,10 +18,12 @@ const saved=existsSync(file) && JSON.parse(readFileSync(file,'utf8'));
 const results=saved?.run===run ? saved.results : {};
 const receipt=domain=>dir+'/by-site/'+domain+'.chrome.json';
 let confirmation;
-if (focused && args[0]==='--verify') {
+const orders=args[0]==='--verify-orders';
+if (focused && (args[0]==='--verify' || orders)) {
   const [,domain,scroll,...visits]=args;
-  if (!queue.some(q=>q.domain===domain)) throw Error('Expected a queued public domain');
   const site=sites.find(s=>s.domain===domain);
+  if (orders ? !site?.manualChecks?.includes('orders') : !queue.some(q=>q.domain===domain))
+    throw Error('Expected a configured domain for this check');
   const proof=JSON.parse(readFileSync(dir+'/by-site/'+domain+'.json','utf8'));
   const css=rulesForHost(rules,domain).filter(r=>r.css);
   const samples=visits.map(value=>{
@@ -39,9 +41,16 @@ if (focused && args[0]==='--verify') {
     return {visit,scroll,effects,...(late ? {late:Number(late)} : {})};
   });
   confirmation={key:proof.key,run:proof.completedAt,checkedAt:new Date().toISOString(),status:'ok',samples};
-  if (!chromeEvidence(site,rules,{...proof,chrome:confirmation}))
-    throw Error('Check the candidate, isolated verdict, pages, widths, both scroll directions and any delayed checks');
-  args.splice(0,args.length,domain,'ok');
+  if (orders) {
+    if (!orderEvidence(site,rules,{...proof,orders:confirmation})) throw Error('Check order list and detail at both widths');
+    writeFileSync(dir+'/by-site/'+domain+'.orders.json',JSON.stringify(confirmation,null,2));
+    console.log(domain,'orders checked separately');
+    args.length=0;
+  } else {
+    if (!chromeEvidence(site,rules,{...proof,chrome:confirmation}))
+      throw Error('Check the candidate, isolated verdict, pages, widths, both scroll directions and any delayed checks');
+    args.splice(0,args.length,domain,'ok');
+  }
 }
 if (args.length) {
   if (args.length%2) throw Error('Use domain and status pairs');

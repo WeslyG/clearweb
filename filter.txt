@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.3.0
-! TimeUpdated: 2026-12-21T11:07:15Z
+! Version: 1.2.4.0
+! TimeUpdated: 2026-12-21T13:34:13Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -21,6 +21,10 @@ market.yandex.ru,market.ya.ru##[data-zone-name="fomoPopup"]
 market.yandex.ru,market.ya.ru#$#body:has([data-zone-name="fomoPopup"] [data-zone-name="confirmButton"]) { overflow-y: auto !important; padding-right: 0 !important; }
 ! Колесо призов в меню.
 market.yandex.ru,market.ya.ru##li:has(> a[href^="/kolesoprizov"])
+! Заказы. Предложение страховки с ценой под заказом, отдельная карусель и полоса под товаром.
+market.yandex.ru,market.ya.ru##[data-auto="order-group"] [data-auto="AddonsBlockView"]:has(> :only-child > [data-zone-name="insuranceWidget"]:first-child > [data-auto="AddonsView"]:only-child [role="button"] + div [data-auto="template-money"]):not(:has(a, button, input, form, [role="link"], [data-zone-name]:not([data-zone-name="insuranceWidget"]), [data-zone-name="insuranceWidget"] ~ * :not(:empty)))
+market.yandex.ru,market.ya.ru##[data-auto="orders"] [data-zone-name="widgetsCarouselBlock"]:has(> :only-child > ul:only-of-type > li:only-child > [data-zone-name="serviceWidget"]:only-child > [data-auto="AddonsBlockView"]:only-child > :only-child > [data-zone-name="insuranceWidget"]:first-child > [data-auto="AddonsView"]:only-child [role="button"] + div [data-auto="template-money"]):not(:has(a, button, input, form, [role="link"], [data-zone-name]:not([data-zone-name="serviceWidget"], [data-zone-name="addonsBlock"], [data-zone-name="insuranceWidget"]), [data-zone-name="insuranceWidget"] ~ * :not(:empty)))
+market.yandex.ru,market.ya.ru##[data-auto="order-item"] > [data-auto="HorizontalScroll"]:has(> div > [data-auto="AddonsBlockHorizontalView"]:only-child > [data-zone-name="insuranceWidget"]:only-child > [data-auto="AddonsView"]:only-child [role="button"] + div [data-auto="template-money"]):not(:has(a, button:not([data-auto^="horizontal-scroll-arrow-"] > button), input, form, [role="link"], [data-auto="order-item"], [role="button"]:not([data-zone-name="insuranceWidget"] *)))
 !
 ! Яндекс Еда. Карусель UrbanAds и предложение скачать приложение.
 eda.yandex.ru,eda.yandex##main > div:has(> div:only-child > section > div > :is(.urbanads-dark, .urbanads-light)):not(:has(h2, article, [data-testid="place-snippet-title"]))

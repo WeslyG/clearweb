@@ -119,6 +119,42 @@ test('Chrome must also verify delayed ads and cannot attest a trusted command',(
   assert.deepEqual(attempt(s,{...rule,scriptlet:{}},60).hold,[s.domain]);
 });
 
+test('Signed-in order evidence is separate from public Market checks and scoped to both hosts',()=>{
+  const added=rules.filter(r=>r.manualCheck==='orders');
+  assert.equal(added.length,3);
+  const base={rules:rules.filter(r=>!r.manualCheck)};
+  const now=Date.now(),run=new Date(now).toISOString(),proofs=new Map();
+  const check=()=>assessRelease(base,{rules,sites},proofs,now);
+  const domains=['market.yandex.ru','market.ya.ru'];
+  for (const domain of domains) {
+    const s=site(domain),key=proofKey(s,rules);
+    const rows=dailySizes.flatMap(({width})=>[1,2,'detail'].flatMap(page=>
+      (page===1 ? ['top','scroll','late'] : ['top','scroll']).map(pos=>
+        ({site:domain,width,page,pos,status:'ok',hits:{},unique:{}}))));
+    const samples=dailySizes.flatMap(({width})=>[
+      {visit:width+'/list',scroll:'both',effects:{[added[0].id]:1,[added[1].id]:1}},
+      {visit:width+'/order',scroll:'both',effects:{[added[2].id]:1}}
+    ]);
+    proofs.set(domain,{key,completedAt:run,rows,orders:{key,run,checkedAt:run,status:'ok',samples}});
+  }
+  const first=proofs.get(domains[0]),original=first.orders;
+  assert.deepEqual(check().orders,domains);
+  assert.deepEqual(check().unproven,[]);
+  for (const invalid of [undefined,{...original,key:'old'},{...original,samples:original.samples.slice(1)},
+    {...original,samples:original.samples.map(s=>({...s,scroll:'down'}))},
+    {...original,samples:original.samples.map(s=>({...s,effects:{unrelated:1}}))}]) {
+    first.orders=invalid;
+    assert.deepEqual(check().hold,[domains[0]]);
+  }
+  first.orders={...original,samples:original.samples.map(s=>s.visit.endsWith('/order')?{...s,effects:{}}:s)};
+  assert.deepEqual(check().unproven,[added[2].line]);
+  first.orders=original;
+  first.rows[0].status='unavailable';
+  assert.deepEqual(check().hold,[domains[0]]);
+  first.rows[0].status='regression';
+  assert.deepEqual(check().hold,[domains[0]]);
+});
+
 test('A CSS match alone cannot justify release. A measured change on one width can',()=>{
   const fix={id:'fix',domains:[good.domain],style:'display: contents !important;',line:7};
   const candidate={rules:[fix],sites:[good]};

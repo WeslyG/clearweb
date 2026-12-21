@@ -15,9 +15,12 @@ for (const {domain} of candidate.sites) {
     try {
       const proof=JSON.parse(readFileSync(file,'utf8'));
       delete proof.chrome;
+      delete proof.orders;
       proofs.set(domain,proof);
       const receipt='reports/target/by-site/'+domain+'.chrome.json';
       if (existsSync(receipt)) proof.chrome=JSON.parse(readFileSync(receipt,'utf8'));
+      const orders='reports/target/by-site/'+domain+'.orders.json';
+      if (existsSync(orders)) proof.orders=JSON.parse(readFileSync(orders,'utf8'));
     }
     catch { /* A damaged report cannot confirm this domain. */ }
   }

@@ -146,6 +146,7 @@ export async function nextPage(page,site) {
 export function updateHistory(previous,results,rules,date) {
   const history={...previous};
   for (const r of rules) {
+    if (r.manualCheck) continue;
     const rows=results.filter(x=>r.domains.includes(x.site) && x.status!=='manual');
     if (!rows.length) continue;
     const old=previous[r.id] || {misses:0};
