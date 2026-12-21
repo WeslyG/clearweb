@@ -36,6 +36,19 @@ export function chromeEvidence(site,rules,proof,now=Date.now()) {
   if (!pending.size) return observed;
 }
 
+const evidence=(rule,row)=>rule.style ? row.styleEffects?.[rule.id] :
+  rule.scriptlet ? row.hits?.[rule.id] : row.unique?.[rule.id];
+
+// Existing rules can be seasonal or depend on the viewport. Flag candidates
+// for review only when all their domains were sampled successfully.
+export function linesWithoutEffect(rules,rows,verdicts) {
+  return rules.filter(rule=>{
+    if (rule.scriptlet || !rule.domains.every(d=>verdicts[d]==='ok')) return false;
+    const own=rows.filter(row=>rule.domains.includes(row.site));
+    return own.some(row=>row.hits?.[rule.id]>0) && own.every(row=>evidence(rule,row)===0);
+  }).map(rule=>rule.line);
+}
+
 export function assessRelease(base,candidate,proofs,now=Date.now()) {
   const added=candidate.rules.filter(r=>!base.rules.some(b=>b.id===r.id));
   const removed=base.rules.filter(r=>!candidate.rules.some(b=>b.id===r.id));
@@ -58,11 +71,8 @@ export function assessRelease(base,candidate,proofs,now=Date.now()) {
     }
     ready.push(domain);
   }
-  // A hiding rule needs at least one visible target not covered by another rule.
-  const unproven=added.filter(r=>{
-    const field=r.style || r.scriptlet ? 'hits' : 'unique';
-    return !r.domains.some(d=>ready.includes(d) &&
-      (chrome.get(d)?.has(r.id) || proofs.get(d).rows.some(row=>row.site===d && row[field]?.[r.id]>0)));
-  }).map(r=>r.line);
+  const unproven=added.filter(r=>!r.domains.some(d=>ready.includes(d) &&
+    (chrome.get(d)?.has(r.id) || proofs.get(d).rows.some(row=>row.site===d && evidence(r,row)>0))
+  )).map(r=>r.line);
   return {ready,hold,unproven,...(chrome.size ? {viaChrome:[...chrome.keys()]} : {})};
 }

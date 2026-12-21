@@ -7,7 +7,7 @@ import {assessRelease} from './release.mjs';
 const head=file=>execFileSync('git',['show','HEAD:'+file],{encoding:'utf8'});
 const base=load(head('filter.txt'),JSON.parse(head('sites.json')));
 const candidate=load();
-const budget=checkBudget(candidate);
+const counts=checkBudget(candidate);
 const proofs=new Map();
 for (const {domain} of candidate.sites) {
   const file='reports/target/by-site/'+domain+'.json';
@@ -23,5 +23,5 @@ for (const {domain} of candidate.sites) {
   }
 }
 const result=assessRelease(base,candidate,proofs);
-console.log({...result,budget,delta:candidate.rules.length-base.rules.length});
+console.log({...result,counts,delta:candidate.rules.length-base.rules.length});
 if (result.hold.length || result.unproven.length) process.exitCode=1;

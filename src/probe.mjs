@@ -59,15 +59,53 @@ function inspect({site,rules,measureUnique=false}) {
     locked:document.body && getComputedStyle(document.body).overflowY==='hidden'};
 }
 
+// Run synchronously on our temporary stylesheet. Disable one correction at a
+// time, leaving all other rules in place. Only counts leave the test page.
+function measureStyles(tag,rules) {
+  const sheet=tag.sheet;
+  const effects={};
+  if (!sheet || sheet.cssRules.length!==rules.length) return effects;
+  for (const [i,rule] of rules.entries()) {
+    if (!rule.style) continue;
+    const nodes=[...document.querySelectorAll(rule.selector)];
+    effects[rule.id]=0;
+    if (!nodes.length) continue;
+    const entry=sheet.cssRules[i];
+    const props=[...entry.style];
+    const read=el=>{
+      if (!el.checkVisibility({opacityProperty:true,visibilityProperty:true})) return null;
+      const rect=el.getBoundingClientRect();
+      if (rect.width<=1 || rect.height<=1) return null;
+      const css=getComputedStyle(el);
+      return props.map(name=>css.getPropertyValue(name));
+    };
+    const applied=nodes.map(read);
+    const selector=entry.selectorText;
+    try {
+      entry.selectorText=':not(*)';
+      effects[rule.id]=nodes.filter((el,index)=>{
+        const a=applied[index],b=read(el);
+        // A display:contents wrapper can lose its own box.
+        return a && b ? a.some((v,k)=>v!==b[k]) : a!==b;
+      }).length;
+    } finally { entry.selectorText=selector }
+  }
+  return effects;
+}
+
 export async function compare(page,site,rules) {
   const before = await page.evaluate(inspect,{site,rules,measureUnique:true});
   if (before.blocked) return {status:'unavailable'};
   // Never click on live pages. A matching scriptlet target remains visible for review.
-  const content=rules.filter(r=>r.css).map(r=>r.css).join('\n');
-  let after=before;
+  const css=rules.filter(r=>r.css);
+  const content=css.map(r=>r.css).join('\n');
+  let after=before,styleEffects={};
   if (content) {
     const style=await page.addStyleTag({content});
-    try { after=await page.evaluate(inspect,{site,rules}) }
+    try {
+      after=await page.evaluate(inspect,{site,rules});
+      if (css.some(r=>r.style)) styleEffects=await style.evaluate(measureStyles,css);
+    }
     finally { await style.evaluate(el=>el.remove()) }
   }
   const remaining=rules.filter(r=>!r.style && after.hits[r.id]).length;
@@ -80,7 +118,7 @@ export async function compare(page,site,rules) {
   return {status,signalsBefore:before.signals,signalsAfter:after.signals,remaining,
     overflow,covered,lostInteraction:before.interactive && !after.interactive,blockedAfter:after.blocked,
     ...(after.signals && {unresolved:after.signalCounts}),
-    lostControls:Math.max(0,before.controls-after.controls),locked:!!locked,hits:before.hits,unique:before.unique};
+    lostControls:Math.max(0,before.controls-after.controls),locked:!!locked,hits:before.hits,unique:before.unique,styleEffects};
 }
 
 export function validDestination(site,url) {

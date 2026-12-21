@@ -1,10 +1,11 @@
 import { chromium } from 'playwright';
 import { appendFileSync,existsSync,mkdirSync,readFileSync,writeFileSync } from 'node:fs';
 import { load,rulesForHost } from './lists.mjs';
+import { ruleCounts } from './budget.mjs';
 import { compare,nextPage,updateHistory,validDestination } from './probe.mjs';
 import { changesSince,scrollWithRules,withScroll } from './daily.mjs';
 import { collectSite,chromeQueue,siteVerdict } from './coverage.mjs';
-import { dailySizes,proofKey } from './release.mjs';
+import { dailySizes,proofKey,linesWithoutEffect } from './release.mjs';
 
 const {rules,sites,version}=load();
 const names=process.argv.slice(2);
@@ -133,8 +134,11 @@ const latest=dir+'/latest.json';
 const previous=daily && !focused && existsSync(latest) ? JSON.parse(readFileSync(latest,'utf8')) : null;
 const changes=previous ? changesSince(previous.results,results) : [];
 if (previous) writeFileSync(dir+'/previous.json',JSON.stringify(previous,null,2));
-writeFileSync(latest,JSON.stringify({date,completedAt,version,results,stale,changes,verdicts,chrome},null,2));
-const summary=['# Clearweb '+date+' · '+version,''];
+const noEffect=linesWithoutEffect(rules,results,verdicts);
+const counts=ruleCounts({rules,sites});
+writeFileSync(latest,JSON.stringify({date,completedAt,version,counts,results,stale,noEffect,changes,verdicts,chrome},null,2));
+const summary=['# Clearweb '+date+' · '+version,'',
+  'В подписке '+counts.total+' правил. Больше всего на '+counts.host+' — '+counts.max+'.',''];
 if (chrome.length) {
   summary.push('## Повторить в Chrome','');
   for (const task of chrome) summary.push('- '+task.domain+' — '+task.pages.join(', '));
@@ -149,7 +153,8 @@ for (const row of results) {
   const hits=rules.filter(r=>row.hits?.[r.id]).map(r=>r.line);
   summary.push('| '+row.site+' | '+row.page+' '+(row.pos||'')+' | '+(row.width||'—')+' | '+row.status+' | '+(row.scroll||'—')+' | '+(row.hits?row.signalsBefore+' → '+row.signalsAfter:'—')+' | '+(hits.join(', ')||'—')+' |');
 }
-summary.push('','Перепроверить после трёх дней без совпадений — '+(stale.join(', ')||'нет')+'.',
+summary.push('','Перепроверить строки с совпадениями без самостоятельного эффекта — '+(noEffect.join(', ')||'нет')+'.',
+  'Перепроверить после трёх дней без совпадений — '+(stale.join(', ')||'нет')+'.',
   'review требует ручной оценки. manual означает, что проверка возможна только с входом и не запускалась.',
   'Недоступная страница не подтверждает отсутствие рекламы.');
 writeFileSync(dir+'/latest.md',summary.join('\n')+'\n');

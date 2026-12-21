@@ -319,13 +319,31 @@ test('Unknown ads produce review. Navigation is ignored. Detail URL is sanitized
     assert.equal(await nextPage(p,s),'https://pikabu.ru/story/post');
   });
 });
-test('Only independent visible hiding targets count toward the release budget',async()=>{
+test('Only independent visible hiding targets justify a rule',async()=>{
   await fixture('pikabu.ru','<aside class="promo"><span class="badge">Акция</span></aside><div class="extra">Блок</div>',async(p,r,s)=>{
     const hide=(id,selector)=>({id,selector,css:selector+' { display:none !important; }'});
     const observed=await compare(p,s,[hide('outer','.promo'),hide('inner','.badge'),
       hide('extra','.extra'),hide('same','div.extra')]);
     assert.deepEqual(observed.hits,{outer:1,inner:1,extra:1,same:1});
     assert.deepEqual(observed.unique,{outer:1,inner:0,extra:0,same:0});
+  });
+});
+test('CSS corrections must change a computed property with the rest of the list active',async()=>{
+  await fixture('pikabu.ru','<div class="box"><div class="tile">Текст</div></div><aside class="promo"><p>Скрытый текст</p></aside>',async(p,_,s)=>{
+    const fix=(id,selector,style)=>({id,selector,style,css:selector+' { '+style+' }'});
+    const rules=[
+      {id:'hide',selector:'.promo',css:'.promo {display:none !important}'},
+      fix('invisible','aside p','color: red !important;'),
+      fix('same','.tile','margin-top: 0 !important;'),
+      fix('earlier','.tile','color: red !important;'),
+      fix('later','div.tile','color: blue !important;'),
+      fix('wrapper','.box','display: contents !important;')
+    ];
+    const r=await compare(p,s,rules);
+    assert.ok(rules.every(rule=>r.hits[rule.id]===1));
+    assert.deepEqual(r.styleEffects,{invisible:0,same:0,earlier:0,later:1,wrapper:1});
+    assert.equal(await p.locator('.box').evaluate(e=>getComputedStyle(e).display),'block');
+    assert.equal(await p.locator('.promo').isVisible(),true);
   });
 });
 test('Audit treats erid as a parameter and ignores product offerId',async()=>{
@@ -365,6 +383,9 @@ test('Daily compares matching viewports, including lost access and new signals',
   const sample={site:'example.org',page:1,width:1120,pos:'top',status:'ok',signalsAfter:0,hits:{a:1}};
   const wide={...sample,width:1500};
   assert.deepEqual(changesSince([sample,wide],[wide,sample]),[]);
+  const effects={...sample,unique:{a:1},styleEffects:{b:0}};
+  assert.deepEqual(changesSince([effects],[{...effects,unique:{a:0},styleEffects:{b:1}}])[0].changed,
+    ['unique','styleEffects']);
   const changes=changesSince([sample,wide],[
     {...wide,hits:{a:0},signalsAfter:1,status:'review'},
     {site:sample.site,page:1,width:1120,status:'unavailable',http:403},

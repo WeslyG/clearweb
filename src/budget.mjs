@@ -1,10 +1,9 @@
 import { rulesForHost } from './lists.mjs';
 
-// Clearweb maintenance limits. These are not browser network-rule quotas.
-export const limits=Object.freeze({total:64,perHost:16,length:800,has:3,commas:8});
+// Rule counts are informational. Only selector complexity is limited.
+export const limits=Object.freeze({length:800,has:3,commas:8});
 
 export function checkBudget({rules,sites},selectors=rules.map(r=>r.selector)) {
-  if (rules.length>limits.total) throw Error('Clearweb rule budget exceeded: '+rules.length);
   const seen=new Map();
   for (const [i,r] of rules.entries()) {
     const selector=selectors[i];
@@ -15,8 +14,14 @@ export function checkBudget({rules,sites},selectors=rules.map(r=>r.selector)) {
     if (seen.has(key)) throw Error('Merge identical rules at lines '+seen.get(key)+' and '+r.line);
     seen.set(key,r.line);
   }
-  const counts=sites.map(({domain})=>[domain,rulesForHost(rules,domain).length]);
-  const [host,max]=counts.sort((a,b)=>b[1]-a[1])[0];
-  if (max>limits.perHost) throw Error('Clearweb host budget exceeded: '+host+' ('+max+')');
-  return {total:rules.length,max,host};
+  return ruleCounts({rules,sites});
+}
+
+export function ruleCounts({rules,sites}) {
+  const counts={total:rules.length,max:0,host:null};
+  for (const {domain} of sites) {
+    const count=rulesForHost(rules,domain).length;
+    if (count>counts.max) Object.assign(counts,{max:count,host:domain});
+  }
+  return counts;
 }

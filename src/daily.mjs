@@ -58,8 +58,10 @@ export function changesSince(previous,current) {
     const fields=['status','signalsBefore','signalsAfter','remaining','lostControls','lostInteraction','covered','overflow','scroll','http'];
     const changed=fields.filter(k=>row[k]!==old[k]);
     if (JSON.stringify(old.unresolved)!==JSON.stringify(row.unresolved)) changed.push('unresolved');
-    if (Object.keys(row.hits||{}).some(id=>Object.hasOwn(old.hits||{},id) &&
-        Boolean(old.hits[id])!==Boolean(row.hits[id]))) changed.push('hits');
+    for (const field of ['hits','unique','styleEffects']) {
+      if (Object.keys(row[field]||{}).some(id=>Object.hasOwn(old[field]||{},id) &&
+          Boolean(old[field][id])!==Boolean(row[field][id]))) changed.push(field);
+    }
     if (changed.length) changes.push({sample:key(row),changed,from:old.status,to:row.status});
   }
   return changes;

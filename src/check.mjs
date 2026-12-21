@@ -1,5 +1,5 @@
 import { load } from './lists.mjs';
-import { checkBudget,limits } from './budget.mjs';
+import { checkBudget } from './budget.mjs';
 import { chromium } from 'playwright';
 const {version,rules,sites} = load();
 const browser = await chromium.launch({channel:process.env.CLEARWEB_CHANNEL || undefined});
@@ -11,8 +11,8 @@ try {
     sheet.insertRule(s+' {}');
     return sheet.cssRules[0].selectorText;
   }),rules.map(r=>r.selector));
-  const budget=checkBudget({rules,sites},selectors);
-  console.log('Budget '+budget.total+'/'+limits.total+' rules • peak '+budget.max+'/'+limits.perHost+' on '+budget.host);
+  const counts=checkBudget({rules,sites},selectors);
+  console.log(counts.total+' rules • peak '+counts.max+' on '+counts.host);
   for (const selector of sites.flatMap(s=>[s.guard,s.controls,s.follow?.link,...(s.signals||[])]).filter(Boolean)) {
     // querySelector accepts comma-separated control groups, unlike CSS.supports('selector(...)').
     if (!await page.evaluate(s=>{

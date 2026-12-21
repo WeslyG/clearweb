@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {load} from '../src/lists.mjs';
 import {collectSite,chromeQueue,siteVerdict} from '../src/coverage.mjs';
-import {assessRelease,dailySizes,proofKey} from '../src/release.mjs';
+import {assessRelease,dailySizes,proofKey,linesWithoutEffect} from '../src/release.mjs';
 import {checkBudget,limits} from '../src/budget.mjs';
 
 const {sites,rules}=load();
@@ -119,13 +119,50 @@ test('Chrome must also verify delayed ads and cannot attest a trusted command',(
   assert.deepEqual(attempt(s,{...rule,scriptlet:{}},60).hold,[s.domain]);
 });
 
-test('Budget counts inherited selectors and rejects oversize or redundant rules',()=>{
-  assert.ok(checkBudget({sites,rules}).total<=limits.total);
+test('A CSS match alone cannot justify release. A measured change on one width can',()=>{
+  const fix={id:'fix',domains:[good.domain],style:'display: contents !important;',line:7};
+  const candidate={rules:[fix],sites:[good]};
+  const now=Date.now(),rows=ok(good,'fix');
+  const proof={key:proofKey(good,candidate.rules),completedAt:new Date(now).toISOString(),rows};
+  const check=()=>assessRelease({rules:[]},candidate,new Map([[good.domain,proof]]),now);
+  assert.deepEqual(check().unproven,[7]);
+  for (const row of rows) row.styleEffects={fix:0};
+  assert.deepEqual(check().unproven,[7]);
+  assert.deepEqual(linesWithoutEffect([fix],rows,{[good.domain]:'ok'}),[7]);
+  rows[0].styleEffects.fix=1;
+  assert.deepEqual(check().unproven,[]);
+  assert.deepEqual(linesWithoutEffect([fix],rows,{[good.domain]:'ok'}),[]);
+});
+
+test('Daily review flags only observed redundant rules and skips incomplete coverage',()=>{
+  const rule={id:'a',domains:[good.domain],line:4};
+  const rows=ok(good,'a').map(r=>({...r,unique:{a:0}}));
+  const flagged=(samples,entry=rule)=>linesWithoutEffect([entry],samples,
+    {[good.domain]:siteVerdict(good,samples,dailySizes)});
+  assert.deepEqual(flagged(rows),[4]);
+  assert.deepEqual(flagged(rows.slice(1)),[]);
+  assert.deepEqual(flagged([...rows,{site:good.domain,status:'timeout'}]),[]);
+  assert.deepEqual(flagged(rows,{...rule,domains:[good.domain,bad.domain]}),[]);
+  assert.deepEqual(flagged(rows.map(r=>({...r,hits:{a:0}}))),[]);
+  assert.deepEqual(flagged(rows,{...rule,scriptlet:{}}),[]);
+  rows[0].unique.a=1;
+  assert.deepEqual(flagged(rows),[]);
+});
+
+test('More than 64 different rules pass and totals are reported',()=>{
+  const many=Array.from({length:100},(_,i)=>({domains:['test'+(i%10)+'.example'],selector:'.slot'+i,line:i+1}));
+  const catalog=Array.from({length:10},(_,i)=>({domain:'test'+i+'.example'}));
+  assert.deepEqual(checkBudget({sites:catalog,rules:many}),{total:100,max:10,host:'test0.example'});
+});
+
+test('Quality checks count inherited selectors and reject complex or redundant rules',()=>{
+  assert.equal(checkBudget({sites,rules}).total,rules.length);
   const rule=(selector,host='yandex.ru')=>({domains:[host],selector,line:1});
-  const list=Array.from({length:limits.perHost},(_,i)=>rule('.item'+i));
-  assert.equal(checkBudget({sites,rules:list}).max,limits.perHost);
-  assert.throws(()=>checkBudget({sites,rules:[...list,rule('.extra','market.yandex.ru')]}),/host budget/);
-  assert.throws(()=>checkBudget({sites,rules:Array(limits.total+1).fill(list[0])}),/rule budget/);
+  const list=Array.from({length:100},(_,i)=>rule('.item'+i));
+  const counts=checkBudget({sites,rules:[...list,rule('.extra','market.yandex.ru')]});
+  assert.deepEqual(counts,{total:101,max:101,host:'market.yandex.ru'});
+  assert.throws(()=>checkBudget({sites,rules:[rule('.'+'x'.repeat(limits.length))]}),/Simplify/);
+  assert.throws(()=>checkBudget({sites,rules:[rule(Array(limits.commas+2).fill('i').join(','))]}),/Simplify/);
   assert.throws(()=>checkBudget({sites,rules:[rule('a:has(i)'.repeat(4))]}),/Simplify/);
   assert.throws(()=>checkBudget({sites,rules:[rule('.x'),rule('.x','auto.ru')]}),/Merge/);
 });
