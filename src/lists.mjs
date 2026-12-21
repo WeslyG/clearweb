@@ -123,6 +123,7 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
     const rule = {domains:targets,selector,style,id,line:i+1};
     // Signed-in orders share the Market hosts with the public catalogue.
     if (!trusted && !style && selector.includes('[data-zone-name="insuranceWidget"]') &&
+        /^\[data-auto="(?:order-group|orders|order-item)"\]/.test(selector) &&
         targets.every(d=>sites.find(s=>s.domain===d)?.manualChecks?.includes('orders')))
       rule.manualCheck='orders';
     if (trusted) {

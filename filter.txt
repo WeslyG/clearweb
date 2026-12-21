@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.4.0
-! TimeUpdated: 2026-12-21T13:34:13Z
+! Version: 1.2.4.1
+! TimeUpdated: 2026-12-21T13:46:30Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -25,6 +25,8 @@ market.yandex.ru,market.ya.ru##li:has(> a[href^="/kolesoprizov"])
 market.yandex.ru,market.ya.ru##[data-auto="order-group"] [data-auto="AddonsBlockView"]:has(> :only-child > [data-zone-name="insuranceWidget"]:first-child > [data-auto="AddonsView"]:only-child [role="button"] + div [data-auto="template-money"]):not(:has(a, button, input, form, [role="link"], [data-zone-name]:not([data-zone-name="insuranceWidget"]), [data-zone-name="insuranceWidget"] ~ * :not(:empty)))
 market.yandex.ru,market.ya.ru##[data-auto="orders"] [data-zone-name="widgetsCarouselBlock"]:has(> :only-child > ul:only-of-type > li:only-child > [data-zone-name="serviceWidget"]:only-child > [data-auto="AddonsBlockView"]:only-child > :only-child > [data-zone-name="insuranceWidget"]:first-child > [data-auto="AddonsView"]:only-child [role="button"] + div [data-auto="template-money"]):not(:has(a, button, input, form, [role="link"], [data-zone-name]:not([data-zone-name="serviceWidget"], [data-zone-name="addonsBlock"], [data-zone-name="insuranceWidget"]), [data-zone-name="insuranceWidget"] ~ * :not(:empty)))
 market.yandex.ru,market.ya.ru##[data-auto="order-item"] > [data-auto="HorizontalScroll"]:has(> div > [data-auto="AddonsBlockHorizontalView"]:only-child > [data-zone-name="insuranceWidget"]:only-child > [data-auto="AddonsView"]:only-child [role="button"] + div [data-auto="template-money"]):not(:has(a, button:not([data-auto^="horizontal-scroll-arrow-"] > button), input, form, [role="link"], [data-auto="order-item"], [role="button"]:not([data-zone-name="insuranceWidget"] *)))
+! Карточка товара. Предложение страховки между покупкой и доставкой только при свободном флажке.
+market.yandex.ru,market.ya.ru##section > div:has(> [data-apiary-widget-name="@card/addons/AddonsWidgetDO"] > [data-auto="AddonsBlockView"] > :only-child > [data-zone-name="insuranceWidget"]:first-child [data-zone-name="insuranceToggle"] input[type="checkbox"]:enabled:not(:checked):not(:indeterminate)):not(:has(> :not(script, [data-apiary-widget-name="@card/addons/AddonsWidgetDO"], div:empty), a, button, input:not([data-zone-name="insuranceToggle"] *), :checked, [aria-checked="true"], [data-zone-name="insuranceWidget"] ~ * :not(:empty)))
 !
 ! Яндекс Еда. Карусель UrbanAds и предложение скачать приложение.
 eda.yandex.ru,eda.yandex##main > div:has(> div:only-child > section > div > :is(.urbanads-dark, .urbanads-light)):not(:has(h2, article, [data-testid="place-snippet-title"]))

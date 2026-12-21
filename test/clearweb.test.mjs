@@ -50,7 +50,7 @@ for (const domain of ['market.yandex.ru','market.ya.ru']) test(domain+' preserve
     assert.equal(await p.locator('[id^=wishlist-toggle-]:visible').count(),21);
     assert.equal(await p.locator('li:visible').count(),1);
     assert.equal(await p.locator('[data-auto=SerpGrid]>div:visible').evaluateAll(es=>es.every((e,i)=>e.offsetLeft-es[0].offsetLeft===i%6*100)),true);
-    const regular=rules.filter(rule=>rule.domains.includes(domain) && !rule.manualCheck && (!rule.selector.includes('RecomContentVideoSnippet') || rule.style?.startsWith('grid-area')));
+    const regular=rules.filter(rule=>rule.domains.includes(domain) && !rule.selector.includes('insuranceWidget') && (!rule.selector.includes('RecomContentVideoSnippet') || rule.style?.startsWith('grid-area')));
     assert.equal(regular.length,8);
     assert.ok(regular.every(rule=>r.hits[rule.id]>0));
     assert.equal(await p.locator('#HeaderDesktop').evaluate(e=>getComputedStyle(e).marginTop),'0px');
@@ -224,6 +224,57 @@ for (const domain of ['market.yandex.ru','market.ya.ru']) {
     });
   });
 }
+
+for (const domain of ['market.yandex.ru','market.ya.ru'])
+test(domain+' removes unchecked card insurance and preserves selected options and purchase controls',async()=>{
+  const offer=`<div class="row"><div data-apiary-widget-name="@card/addons/AddonsWidgetDO">
+    <div data-auto="AddonsBlockView"><div>
+      <div data-zone-name="insuranceWidget"><div data-auto="AddonsView">
+        <div role="button">Ремонт или замена</div>
+        <div data-zone-name="insuranceToggle"><label><input type="checkbox" role="checkbox">Выбрать</label></div>
+      </div></div><div><div></div></div>
+    </div></div></div><div></div></div>`;
+  const html=`<style>section{width:360px}#buy,.row{margin-bottom:12px}.row{height:52px}</style>
+    <section><div id="buy" data-apiary-widget-name="@card/ProductCartButton">
+      <span>Цена</span><button>Купить сейчас</button><button>В корзину</button></div>
+      ${offer}<div data-apiary-widget-name="@card/DeliveryConsole" id="delivery">Доставка</div>
+    </section>`;
+  await fixture(domain,html,async(p,r)=>{
+    const fix=rulesForHost(rules,domain).find(rule=>rule.selector.includes('insuranceToggle'));
+    assert.ok(fix && !fix.manualCheck && !fix.style);
+    assert.equal(r.unique[fix.id],1);
+    assert.equal(r.lostControls,0);
+    assert.equal(r.status,'ok');
+    const row=p.locator('.row'),checkbox=row.locator('input');
+    const gap=()=>p.evaluate(()=>document.querySelector('#delivery').getBoundingClientRect().top-
+      document.querySelector('#buy').getBoundingClientRect().bottom);
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      assert.equal(await row.isVisible(),false);
+      assert.equal(await gap(),12);
+      for (const name of ['Купить сейчас','В корзину']) await p.getByRole('button',{name}).click({trial:true});
+      await checkbox.evaluate(el=>{el.checked=true});
+      assert.equal(await gap(),76);
+      assert.equal(await checkbox.isVisible(),true);
+      await checkbox.uncheck();
+      assert.equal(await gap(),12);
+      await row.evaluate((el,html)=>{el.outerHTML=html},offer);
+      assert.equal(await row.isVisible(),false);
+    }
+    for (const state of ['disabled','indeterminate']) {
+      await checkbox.evaluate((el,k)=>{el[k]=true},state);
+      assert.equal(await row.isVisible(),true);
+      await checkbox.evaluate((el,k)=>{el[k]=false},state);
+    }
+    await row.evaluate(el=>el.insertAdjacentHTML('beforeend','<div>Другой сервис</div>'));
+    assert.equal(await row.isVisible(),true);
+    await row.evaluate((el,html)=>{el.outerHTML=html},offer.replace('insuranceWidget','deliveryWidget'));
+    assert.equal(await row.isVisible(),true);
+    await row.evaluate((el,html)=>{el.outerHTML=html},offer);
+    await row.locator('[data-auto=AddonsBlockView]').evaluate(el=>el.insertAdjacentHTML('beforeend','<div>Установка</div>'));
+    assert.equal(await p.getByText('Установка').isVisible(),true);
+  });
+});
 
 test('Market: other dialogs stay locked',async()=>{
   await fixture('market.yandex.ru','<style>body{overflow:hidden}</style><div data-zone-name="fomoPopup">Значок</div><button data-zone-name="confirmButton">Адрес</button>',async p=>{
