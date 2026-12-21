@@ -162,6 +162,42 @@ for (const [domain,[ad,good]] of Object.entries(fixtures)) test(domain+' preserv
     assert.equal(r.lostControls,0);
   });
 });
+test('RBC removes labelled placements and late commercial sliders, keeping the player and news',async()=>{
+  const slot='<div class="fox-tail with-preloader">Баннер</div>';
+  const video='<div class="video-showcase"><a class="video-showcase-card" href="/offer?erid=a">Акция</a></div>';
+  const slider='<div class="content-cards"><div class="commercial-slider"><a class="content-card-action" href="/promo?a=1&amp;ERID=b">Промо</a></div></div>';
+  const html=`<div class="page">
+    <header class="site-header"><nav class="keep">Разделы</nav><div class="wrapper-top-line-branding"><div class="branding-block">
+      <a class="branding-block-link" href="/offer?erid=c">Предложение</a>
+    </div></div></header>${slot}
+    <aside class="aside"><a class="styles_timer-side__sample" href="/offer?erid=d">Таймер</a>
+      <div class="style_promo-aside__sample"><a class="ui-button" href="/promo?a=1&amp;erid=e">Купить</a></div>
+      ${slot}<article class="keep">Новость</article></aside>
+    <aside class="bside"><div class="sticky-container"><div class="BsideBannerMainPage_right-wrapper__sample">${slot}</div></div></aside>
+    <main><div class="central-publisher-item">${video}</div><div class="central-publisher-item">${slider}</div>
+      <div class="central-publisher-item keep"><div class="video-anons"><iframe title="Плеер"></iframe></div></div>
+      <a class="keep" href="/news/sample">Материал</a></main></div>`;
+  await fixture('rbc.ru',html,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.equal(r.lostControls,0);
+    assert.deepEqual(Object.values(r.unique).sort(),[1,2,2,3]);
+    assert.equal(await p.locator('.keep:visible').count(),4);
+    assert.equal(await p.locator('iframe').isVisible(),true);
+    await p.locator('main').evaluate((main,markup)=>main.insertAdjacentHTML('beforeend',markup),'<div class="central-publisher-item">'+slider+'</div>');
+    assert.equal(await p.locator('.commercial-slider:visible,.fox-tail:visible').count(),0);
+  });
+});
+test('RBC preserves mixed sliders, editorial embeds and links without a separate erid parameter',async()=>{
+  await fixture('rbc.ru',`<div class="page">
+    <div class="central-publisher-item keep"><div class="video-showcase">
+      <a class="video-showcase-card" href="/promo?erid=x">Партнёр</a><a href="/news/item">Новость</a>
+    </div></div>
+    <div class="wrapper-top-line-branding keep"><div class="branding-block"><a class="branding-block-link" href="/?offerId=x">Каталог</a></div></div>
+    <div class="fox-tail with-preloader keep"><article>Материал</article></div>
+    <aside class="aside"><a class="styles_timer-side__test keep" href="/schedule">Расписание</a>
+      <div class="style_promo-aside__test keep"><input type="search"><a class="ui-button" href="/?erid=x">Поиск</a></div></aside>
+    </div>`,async p=>assert.equal(await p.locator('.keep:visible').count(),5));
+});
 test('Unknown ads produce review. Navigation is ignored. Detail URL is sanitized.',async()=>{
   await fixture('pikabu.ru','<nav><span>Реклама</span></nav><button>Реклама</button><a href="https://example.org/story/link">Чужая</a><a href="https://pikabu.ru/story/post?click=123#x">Пост</a>',async(p,r,s)=>{
     assert.equal(r.status,'review');assert.equal(r.signalsAfter,1);

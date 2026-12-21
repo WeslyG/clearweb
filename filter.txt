@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.1.1
-! TimeUpdated: 2026-12-20T14:35:59Z
+! Version: 1.2.2.0
+! TimeUpdated: 2026-12-21T01:30:18Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -76,3 +76,11 @@ mvideo.ru##mvid-main-banner
 !
 ! Яндекс. Только ссылка на товар с маркировкой в ленте.
 ya.ru##a.post-product-clickout[href*="erid=" i]
+!
+! РБК. Маркированные вставки в шапке и боковой ленте.
+rbc.ru##.wrapper-top-line-branding:has(.branding-block > a.branding-block-link:is([href*="?erid=" i], [href*="&erid=" i]):only-child):not(:has(nav, button, a[href]:not(.branding-block-link)))
+rbc.ru##aside.aside :is(a[class*="styles_timer-side__"]:is([href*="?erid=" i], [href*="&erid=" i]), [class*="style_promo-aside__"]:has(a.ui-button:is([href*="?erid=" i], [href*="&erid=" i]))):not(:has(article, nav, input, a[href]:not(.ui-button)))
+! Рекламные слоты над лентой и в колонках. Видеоплеер в центре остаётся.
+rbc.ru##:is(.page > .fox-tail.with-preloader, aside.aside .fox-tail.with-preloader, aside.bside .sticky-container > [class*="BsideBannerMainPage_right-"]:has(.fox-tail.with-preloader)):not(:has(article, nav, video, input))
+! Карусели только с рекламными ссылками. Смешанные подборки остаются целиком.
+rbc.ru##.central-publisher-item:has(> .video-showcase:only-child a.video-showcase-card:is([href*="?erid=" i], [href*="&erid=" i]), > .content-cards:only-child .commercial-slider a.content-card-action:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(a[href]:not(:is([href*="?erid=" i], [href*="&erid=" i])), nav, input, h1))

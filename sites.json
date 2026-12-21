@@ -31,7 +31,7 @@
   {"domain":"mail.ru","pages":["https://mail.ru/"]},
   {"domain":"ok.ru","pages":["https://ok.ru/"]},
   {"domain":"rutube.ru","pages":["https://rutube.ru/"]},
-  {"domain":"rbc.ru","pages":["https://rbc.ru/"]},
+  {"domain":"rbc.ru","pages":["https://rbc.ru/"],"controls":"header.site-header nav, aside.aside article, main .video-anons, main .video-anons iframe, main a[href*=\"/news/\"]","signals":[".branding-block-link[href*=\"?erid=\" i], .branding-block-link[href*=\"&erid=\" i]",".page > .fox-tail.with-preloader iframe, aside .fox-tail.with-preloader iframe",".commercial-slider a.content-card-action[href*=\"?erid=\" i], .commercial-slider a.content-card-action[href*=\"&erid=\" i]"]},
   {"domain":"lenta.ru","pages":["https://lenta.ru/"]},
   {"domain":"ria.ru","pages":["https://ria.ru/"]},
   {"domain":"gazeta.ru","pages":["https://gazeta.ru/"]},
