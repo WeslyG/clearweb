@@ -4,7 +4,7 @@
 
 ## 1. Проверь исходное состояние
 
-Прочитай [AGENTS.md](AGENTS.md), [памятку](PITFALLS.md) и [ограничения правил](agent.md). Проверь `git status --short --branch` и `git fetch origin main`. Работай от актуальной `origin/main`. Чистую отстающую `main` обнови через `git merge --ff-only origin/main`. При чужих правках или неопубликованных коммитах используй отдельное чистое рабочее дерево от `origin/main`. Не перезаписывай чужую работу.
+Прочитай [инструкции для агента](AGENTS.md) и [памятку](PITFALLS.md). Проверь `git status --short --branch` и `git fetch origin main`. Работай от актуальной `origin/main`. Чистую отстающую `main` обнови через `git merge --ff-only origin/main`. При чужих правках или неопубликованных коммитах используй отдельное чистое рабочее дерево от `origin/main`. Не перезаписывай чужую работу.
 
 Подготовь [окружение](README.md#проверки). Для установленного Chrome в PowerShell задай `$env:CLEARWEB_CHANNEL='chrome'`. Из корня проекта последовательно запусти проверки.
 

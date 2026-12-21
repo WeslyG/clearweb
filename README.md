@@ -111,7 +111,7 @@ npm run audit
 
 ## ИИ по запросу
 
-[FiltersAgent](https://github.com/AdguardTeam/FiltersAgent) подключён как GitHub Action v1.3.1 с [инструкцией Clearweb](agent.md). Владелец выбирает проверенную заявку в [Actions → FiltersAgent → Run workflow](https://github.com/WeslyG/clearweb/actions/workflows/filters-agent.yml) и указывает номер. Агент может отправить содержимое публичной страницы и снимки провайдеру, тратит токены и публикует комментарий к заявке. Запись в код запрещена правами задания. Создание заявки само по себе не вызывает модель.
+[FiltersAgent](https://github.com/AdguardTeam/FiltersAgent) подключён как GitHub Action v1.3.1 с [инструкцией Clearweb](AGENTS.md). Владелец выбирает проверенную заявку в [Actions → FiltersAgent → Run workflow](https://github.com/WeslyG/clearweb/actions/workflows/filters-agent.yml) и указывает номер. Агент может отправить содержимое публичной страницы и снимки провайдеру, тратит токены и публикует комментарий к заявке. Запись в код запрещена правами задания. Создание заявки само по себе не вызывает модель.
 
 Настройки провайдера находятся в Settings → Secrets and variables → Actions.
 

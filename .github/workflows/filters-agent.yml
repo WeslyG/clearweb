@@ -36,7 +36,7 @@ jobs:
         with:
           githubToken: ${{ github.token }}
           issueNumber: ${{ inputs.issue }}
-          instructionPath: agent.md
+          instructionPath: AGENTS.md
           llmApi: ${{ vars.LLM_API || 'openai-completions' }}
           llmBaseUrl: ${{ vars.LLM_BASE_URL }}
           llmApiKey: ${{ secrets.FILTERS_AGENT_LLM_API_KEY }}
