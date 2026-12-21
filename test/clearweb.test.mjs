@@ -158,8 +158,67 @@ for (const [domain,[ad,good]] of Object.entries(fixtures)) test(domain+' preserv
   await fixture(domain,'<div id="ads">'+ad+'</div>'+good,async(p,r)=>{
     assert.equal(await p.locator('#ads > :visible').count(),0);
     assert.equal(await p.locator('.keep').isVisible(),true);
-    assert.ok(Object.values(r.hits).every(v=>v>0));
+    assert.ok(rulesForHost(rules,domain).filter(rule=>!rule.style).every(rule=>r.hits[rule.id]>0));
     assert.equal(r.lostControls,0);
+  });
+});
+test('Avito only allows the scoped header contrast correction',()=>{
+  const raw=readFileSync('filter.txt','utf8');
+  const rule=rulesForHost(rules,'avito.ru').find(r=>r.style);
+  assert.ok(rule);
+  for (const bad of [raw.replace(rule.selector,'svg'),raw.replace(rule.style,'filter: invert(1) !important;'),
+    raw.replace('avito.ru#$#','avito.ru,drom.ru#$#')])
+    assert.throws(()=>load(bad),/Review new CSS/);
+});
+for (const width of [1500,1120]) test('Avito keeps the wordmark and three icons legible at '+width,async()=>{
+  const dark='stickyHeader_overDesktopHero stickyHeader_onDarkHero';
+  const icons=['favorites','messenger','notifications'].map(key=>
+    `<a href="#${key}" data-marker="search-bar/${key}"><span><svg width="28" height="28" style="background:rgba(255,255,255,.56);mask-image:radial-gradient(black 60%,transparent 61%)"></svg></span></a>`).join('');
+  const promo='<div data-marker="main-page-hero/slot"><div data-marker="main-page-hero"><a href="#ad" data-marker="main-page-hero/promo">Акция</a></div></div>';
+  const html=`<style>body{background:white}header{position:sticky;top:0;display:flex;gap:16px}
+    header a{display:flex}svg{display:block}.badge{background:red;width:10px;height:10px}</style>
+    <header class="${dark}"><a href="#logo" data-marker="search-form/logo"><svg width="100" height="30"><path fill="white" d="M0 0H100V30H0Z"/></svg></a>
+      <input data-marker="search-form/suggest/input">${icons}<span class="badge"></span>
+      <a data-marker="search-bar/bonuses"><svg width="28" height="28" style="background:orange"></svg></a></header>
+    ${promo}<a data-marker="visual-rubricator/block-test" href="#category">Раздел</a>`;
+  await fixture('avito.ru',html,async(p,r)=>{
+    await p.setViewportSize({width,height:810});
+    assert.equal(r.lostControls,0);
+    assert.equal(r.signalsAfter,0);
+    const fix=rulesForHost(rules,'avito.ru').find(rule=>rule.style);
+    assert.equal(r.hits[fix.id],4);
+    const matched=p.locator(fix.selector);
+    const header=p.locator('header');
+    const slot=p.locator('[data-marker="main-page-hero/slot"]');
+    assert.equal(await slot.isVisible(),false);
+    assert.equal(await p.locator('input[data-marker],a[data-marker^="visual-rubricator/"]').count(),2);
+    assert.equal(await p.locator('[data-marker="search-bar/bonuses"] svg').evaluate(e=>getComputedStyle(e).filter),'none');
+    // A white SVG on white still passes isVisible(). Check the rendered pixels.
+    const pixels=await header.evaluate(async(el,bytes)=>{
+      const bitmap=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
+      const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
+      const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();
+      const box=el.getBoundingClientRect();
+      return [...el.querySelectorAll('svg,.badge')].map(n=>{
+        const b=n.getBoundingClientRect();
+        return [...ctx.getImageData(b.x-box.x+b.width/2,b.y-box.y+b.height/2,1,1).data].slice(0,3);
+      });
+    },[...await header.screenshot()]);
+    assert.ok(pixels.slice(0,4).every(rgb=>rgb.every(v=>v<130)));
+    assert.deepEqual(pixels.slice(4),[[255,0,0],[255,165,0]]);
+    await p.mouse.wheel(0,600);
+    await p.waitForFunction(()=>scrollY>0);
+    await header.evaluate(e=>e.className='stickyHeader_heroCollapsed');
+    assert.equal(await matched.count(),0);
+    await p.mouse.wheel(0,-600);
+    await p.waitForFunction(()=>scrollY===0);
+    await header.evaluate((e,cls)=>e.className=cls,dark);
+    assert.equal(await matched.count(),4);
+    await slot.evaluate(e=>e.remove());
+    assert.equal(await matched.count(),0);
+    await header.evaluate((e,markup)=>e.insertAdjacentHTML('afterend',markup),promo);
+    assert.equal(await matched.count(),4);
+    assert.equal(await slot.isVisible(),false);
   });
 });
 test('RBC removes labelled placements and late commercial sliders, keeping the player and news',async()=>{

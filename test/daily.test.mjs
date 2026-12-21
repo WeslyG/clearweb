@@ -74,6 +74,51 @@ test('A 500 blocks only that domain. Removing its edit preserves a verified fix'
   assert.deepEqual(assessRelease(base,clean,proofs,now).hold,[good.domain]);
 });
 
+test('Only complete, current Chrome checks supplement a missed public page',()=>{
+  const s=site('avito.ru'), domain=s.domain;
+  const fix=rules.find(r=>r.domains.includes(domain) && r.style);
+  const base={rules:rules.filter(r=>r!==fix)}, candidate={rules,sites};
+  const now=Date.now(),run=new Date(now-1500).toISOString(),key=proofKey(s,rules);
+  const missing={site:domain,width:1500,page:1,status:'unavailable',http:439};
+  const rows=[missing,...ok(s,'old').filter(r=>r.width!==1500 || r.page!==1)];
+  const samples=dailySizes.flatMap(({width})=>[1,2,'detail'].map(page=>({
+    visit:width+'/'+page,scroll:'both',effects:page===1?{[fix.id]:4}:{}
+  })));
+  const receipt={status:'ok',run,key,checkedAt:new Date(now).toISOString(),samples};
+  const check=(chrome,data=rows,stamp=now)=>assessRelease(base,candidate,
+    new Map([[domain,{key,completedAt:run,rows:data,chrome}]]),stamp);
+  assert.deepEqual(check(receipt),{ready:[domain],hold:[],unproven:[],viaChrome:[domain]});
+  for (const difference of [{status:'partial'},{status:'review'},{key:'stale'},{run:'old'},
+    {checkedAt:new Date(now+1000).toISOString()},{samples:samples.slice(1)},
+    {samples:[...samples,samples[0]]},{samples:samples.map(o=>({...o,scroll:'down'}))},
+    {samples:samples.map(o=>({...o,effects:{other:1}}))}])
+    assert.deepEqual(check({...receipt,...difference}).hold,[domain]);
+  assert.deepEqual(check({status:'ok'}).hold,[domain]);
+  assert.deepEqual(check(receipt,rows,now+14400001).hold,[domain]);
+  for (const status of ['review','regression'])
+    assert.deepEqual(check(receipt,[...rows,{...missing,status}]).hold,[domain]);
+  const noHits=samples.map(o=>({...o,effects:{}}));
+  assert.deepEqual(check({...receipt,samples:noHits}).unproven,[fix.line]);
+});
+
+test('Chrome must also verify delayed ads and cannot attest a trusted command',()=>{
+  const now=Date.now(),run=new Date(now).toISOString();
+  const attempt=(s,rule,late)=>{
+    const key=proofKey(s,[rule]),domain=s.domain;
+    const samples=dailySizes.flatMap(({width})=>[1,2,'detail'].map(page=>({
+      visit:width+'/'+page,scroll:'both',effects:{[rule.id]:1},late
+    })));
+    const chrome={key,run,checkedAt:run,status:'ok',samples};
+    const rows=[{site:domain,width:1500,page:1,status:'timeout'}];
+    return assessRelease({rules:[]},{rules:[rule],sites:[s]},
+      new Map([[domain,{key,completedAt:run,rows,chrome}]]),now);
+  };
+  const s=site('market.yandex.ru'),rule={id:'a',domains:[s.domain],line:1,css:'a { display:none }'};
+  assert.deepEqual(attempt(s,rule,0).hold,[s.domain]);
+  assert.deepEqual(attempt(s,rule,60).ready,[s.domain]);
+  assert.deepEqual(attempt(s,{...rule,scriptlet:{}},60).hold,[s.domain]);
+});
+
 test('Budget counts inherited selectors and rejects oversize or redundant rules',()=>{
   assert.ok(checkBudget({sites,rules}).total<=limits.total);
   const rule=(selector,host='yandex.ru')=>({domains:[host],selector,line:1});

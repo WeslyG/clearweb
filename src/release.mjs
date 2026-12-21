@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {rulesForHost} from './lists.mjs';
-import {siteVerdict} from './coverage.mjs';
+import {needsChrome,pageIds,siteVerdict} from './coverage.mjs';
 
 export const dailySizes=[{width:1500,height:1000},{width:1120,height:810}];
 
@@ -10,20 +10,51 @@ export function proofKey(site,rules) {
   return createHash('sha256').update(JSON.stringify([site,ids,dailySizes])).digest('hex');
 }
 
+// A Chrome visit alone says nothing about an unpublished change. Require a separate
+// confirmation of the candidate on every page and width, bound to the isolated run.
+export function chromeEvidence(site,rules,proof,now=Date.now()) {
+  const c=proof?.chrome;
+  if (!c || site.manual || c.status!=='ok' || c.run!==proof.completedAt ||
+      c.key!==proof.key || proof.key!==proofKey(site,rules) ||
+      !Number.isFinite(Date.parse(c.run)) || now-Date.parse(c.run)>4*3600000 ||
+      !Number.isFinite(Date.parse(c.checkedAt)) || Date.parse(c.checkedAt)>now ||
+      Date.parse(c.checkedAt)<Date.parse(c.run) || !Array.isArray(c.samples) ||
+      !Array.isArray(proof.rows) || !proof.rows.some(needsChrome) ||
+      proof.rows.some(r=>r.site!==site.domain || (r.status!=='ok' && !needsChrome(r)))) return;
+  const pending=new Set(dailySizes.flatMap(({width})=>pageIds(site).map(page=>width+'/'+page)));
+  const css=rulesForHost(rules,site.domain).filter(r=>r.css && !r.scriptlet);
+  const observed=new Set();
+  for (const sample of c.samples) {
+    if (!sample || !pending.delete(sample.visit) || sample.scroll!=='both' ||
+        (site.recheckHomeSeconds && sample.visit.endsWith('/1') && sample.late!==site.recheckHomeSeconds) ||
+        !sample.effects || typeof sample.effects!=='object') return;
+    for (const [id,count] of Object.entries(sample.effects)) {
+      if (!css.some(r=>r.id===id) || !Number.isSafeInteger(count) || count<1) return;
+      observed.add(id);
+    }
+  }
+  if (!pending.size) return observed;
+}
+
 export function assessRelease(base,candidate,proofs,now=Date.now()) {
   const added=candidate.rules.filter(r=>!base.rules.some(b=>b.id===r.id));
   const removed=base.rules.filter(r=>!candidate.rules.some(b=>b.id===r.id));
   const affected=new Set([...added,...removed].flatMap(r=>r.domains));
-  const ready=[],hold=[];
+  const ready=[],hold=[],chrome=new Map();
   for (const domain of affected) {
     const site=candidate.sites.find(s=>s.domain===domain);
     const proof=proofs.get(domain);
     const age=now-Date.parse(proof?.completedAt);
     if (!site || site.manual || !Array.isArray(proof?.rows) || !Number.isFinite(age) || age<0 || age>4*3600000 ||
-        proof.key!==proofKey(site,candidate.rules) ||
-        siteVerdict(site,proof.rows,dailySizes)!=='ok') {
+        proof.key!==proofKey(site,candidate.rules)) {
       hold.push(domain);
       continue;
+    }
+    const verdict=siteVerdict(site,proof.rows,dailySizes);
+    if (verdict!=='ok') {
+      const checked=verdict==='incomplete' && chromeEvidence(site,candidate.rules,proof,now);
+      if (!checked) { hold.push(domain); continue }
+      chrome.set(domain,checked);
     }
     ready.push(domain);
   }
@@ -31,7 +62,7 @@ export function assessRelease(base,candidate,proofs,now=Date.now()) {
   const unproven=added.filter(r=>{
     const field=r.style || r.scriptlet ? 'hits' : 'unique';
     return !r.domains.some(d=>ready.includes(d) &&
-      proofs.get(d).rows.some(row=>row.site===d && row[field]?.[r.id]>0));
+      (chrome.get(d)?.has(r.id) || proofs.get(d).rows.some(row=>row.site===d && row[field]?.[r.id]>0)));
   }).map(r=>r.line);
-  return {ready,hold,unproven};
+  return {ready,hold,unproven,...(chrome.size ? {viaChrome:[...chrome.keys()]} : {})};
 }

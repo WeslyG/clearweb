@@ -1,4 +1,5 @@
 const missed=new Set(['unavailable','timeout','no-detail','error']);
+export const needsChrome=row=>missed.has(row.status);
 const priority=['market.yandex.ru','market.ya.ru','auto.ru'];
 
 export function pageIds(site) {
@@ -13,7 +14,7 @@ export function chromeQueue(sites,results) {
   const queue=[];
   for (const site of sites) {
     if (site.manual) continue;
-    const failed=results.filter(r=>r.site===site.domain && missed.has(r.status));
+    const failed=results.filter(r=>r.site===site.domain && needsChrome(r));
     const pages=pageIds(site).filter(id=>failed.some(row=>row.page===id));
     if (pages.length) queue.push({domain:site.domain,pages});
   }
@@ -58,7 +59,7 @@ export function siteVerdict(site,rows,sizes) {
   if (site.manual) return 'manual';
   const own=rows.filter(r=>r.site===site.domain);
   if (own.some(r=>r.status==='regression')) return 'regression';
-  if (own.some(r=>missed.has(r.status))) return 'incomplete';
+  if (own.some(needsChrome)) return 'incomplete';
   if (own.some(r=>r.status!=='ok')) return 'review';
   for (const {width} of sizes) {
     for (const page of pageIds(site)) {

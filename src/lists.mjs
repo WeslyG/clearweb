@@ -94,7 +94,10 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
         (selector==='#HeaderDesktop:has(~ [data-apiary-widget-name="@monetize/HeaderContent"] [data-zone-name="headerPromoStreamer"])' && style==='margin-top: 0 !important;'));
       const diskFix=disk && selector==='html.m-client > body:not([style*="overflow"]):has(> #app > .root_page_listing > .root__wrapper > [data-testid="mf-smart-global-bar"])' &&
         style==='overflow: visible !important;';
-      if (!marketFix && !diskFix) fail('Review new CSS declarations before enabling them');
+      const avitoFix=targets.length===1 && targets[0]==='avito.ru' &&
+        selector==='[class*="stickyHeader_onDarkHero"][class*="stickyHeader_overDesktopHero"]:has(+ [data-marker="main-page-hero/slot"] [data-marker="main-page-hero/promo"]) :is([data-marker="search-form/logo"], [data-marker="search-bar/favorites"], [data-marker="search-bar/messenger"], [data-marker="search-bar/notifications"]) svg' &&
+        style==='filter: brightness(0) !important;';
+      if (!marketFix && !diskFix && !avitoFix) fail('Review new CSS declarations before enabling them');
     }
     for (const domain of targets) {
       const key = domain + '\n' + selector;
