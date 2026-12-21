@@ -156,17 +156,20 @@ test('Signed-in order evidence is separate from public Market checks and scoped 
 });
 
 test('Avito profile needs its own evidence at both widths and cannot replace the catalogue',()=>{
-  const s=site('avito.ru'),domain=s.domain,fix=rules.find(r=>r.manualCheck==='profile');
+  const s=site('avito.ru'),domain=s.domain,fix=rules.find(r=>r.manualView==='dropdown');
   const base={rules:rules.filter(r=>r!==fix)};
   const now=Date.now(),run=new Date(now).toISOString(),key=proofKey(s,rules);
-  const profile={key,run,status:'ok',checkedAt:run,samples:dailySizes.map(({width})=>({
-    visit:width+'/menu',scroll:'both',effects:{[fix.id]:2}
-  }))};
+  const profile={key,run,status:'ok',checkedAt:run,samples:dailySizes.flatMap(({width})=>[
+    {visit:width+'/menu',scroll:'both',effects:{}},
+    {visit:width+'/dropdown',scroll:'both',effects:{[fix.id]:2}}
+  ])};
   const rows=ok(s,fix.id);
   const check=data=>assessRelease(base,{rules,sites},new Map([[domain,{key,completedAt:run,rows,...data}]]),now);
   assert.deepEqual(check({profile}),{ready:[domain],hold:[],unproven:[],profile:[domain]});
   assert.deepEqual(check({chrome:profile,orders:profile}).hold,[domain]);
   assert.deepEqual(check({profile:{...profile,samples:profile.samples.slice(1)}}).hold,[domain]);
+  const swapped=profile.samples.map(v=>({...v,effects:v.visit.endsWith('/menu')?{[fix.id]:2}:{}}));
+  assert.deepEqual(check({profile:{...profile,samples:swapped}}).hold,[domain]);
   assert.deepEqual(check({profile:{...profile,samples:profile.samples.map(v=>({...v,effects:{}}))}}).unproven,[fix.line]);
   rows[0].status='unavailable';
   assert.deepEqual(check({profile}).hold,[domain]);

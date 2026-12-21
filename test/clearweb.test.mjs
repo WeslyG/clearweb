@@ -301,12 +301,12 @@ for (const [domain,[ad,good]] of Object.entries(fixtures)) test(domain+' preserv
     assert.equal(r.lostControls,0);
   });
 });
-test('Avito permits only the reviewed ExtendedCss selector and profile scope',()=>{
+test('Avito permits only the reviewed ExtendedCss selectors and profile scopes',()=>{
   const raw=readFileSync('filter.txt','utf8');
-  const line=raw.split(/\r?\n/).find(s=>s.startsWith('avito.ru#?#'));
-  assert.ok(line);
-  for (const changed of [line.replace('avito.ru','drom.ru'),line.replace('#?#','##'),
-    line.replace('/^Новое$/','Новое'),line.replace('[data-marker="profile-sidebar"] ',''),line+' *'])
+  const lines=raw.split(/\r?\n/).filter(s=>s.startsWith('avito.ru#?#'));
+  assert.equal(lines.length,2);
+  for (const line of lines) for (const changed of [line.replace('avito.ru','drom.ru'),line.replace('#?#','##'),
+    line.replace('/^Новое$/','Новое'),line.replace(/\[data-marker="[^"]+"\]/,''),line+' *'])
     assert.throws(()=>load(raw.replace(line,()=>changed)));
 });
 
@@ -322,7 +322,7 @@ test('Avito uses ExtendedCss only on separate New badges and keeps unread counte
       ${row(badge)}
     </ul><ul>${row('<div>Новое</div>')}</ul>`;
   await fixture('avito.ru',html,async(p,r,s)=>{
-    const rule=rulesForHost(rules,s.domain).find(x=>x.extended);
+    const rule=rulesForHost(rules,s.domain).find(x=>x.manualView==='menu');
     assert.equal(rule.manualCheck,'profile');
     assert.deepEqual(s.manualChecks,['profile']);
     assert.equal(r.hits[rule.id],undefined);
@@ -352,6 +352,48 @@ test('Avito uses ExtendedCss only on separate New badges and keeps unread counte
       } finally {
         await applied.evaluate(engine=>engine.dispose());
         await applied.dispose();
+      }
+    }
+  });
+});
+
+test('Avito avatar menus hide the whole badge on first hover and reopening, preserving links and counters',async()=>{
+  const badge='<div class="badge"><span>Новое</span></div>';
+  const row=value=>`<li data-marker="header/tooltip-list-item"><a href="#ok"><span>Раздел${value}</span></a></li>`;
+  const menu=`<ul data-marker="header/tooltip-list">
+    ${row(badge)}${row(badge)}${row('<div><span>8</span></div>')}
+    ${row('<div><span>Новое сообщение</span></div>')}${row('<div role="button"><span>Новое</span></div>')}
+    ${row('<div><span><button>Новое</button></span></div>')}
+    ${row('<div><span role="button">Новое</span></div>')}</ul>`;
+  const html=`<style>li a{display:block;line-height:26px}li div{display:inline-flex;background:red}</style>
+    <div id="header"><button id="avatar">Профиль</button></div>
+    <a id="other" href="#other"><span>Товар${badge}</span></a>`;
+  await fixture('avito.ru',html,async(p,r,s)=>{
+    const active=rulesForHost(rules,s.domain).filter(x=>x.extended);
+    assert.ok(active.some(x=>x.manualView==='dropdown'));
+    assert.equal(r.lostControls,0);
+    await p.addScriptTag({path:createRequire(import.meta.url).resolve('@adguard/extended-css')});
+    await p.evaluate(({menu,selectors})=>{
+      const header=document.querySelector('#header');
+      document.querySelector('#avatar').onmouseenter=()=>header.insertAdjacentHTML('beforeend',menu);
+      header.onmouseleave=()=>header.querySelector('ul')?.remove();
+      new window.ExtendedCss.ExtendedCss({styleSheet:selectors.map(s=>s+' { display:none!important; }').join('\n')}).apply();
+    },{menu,selectors:active.map(x=>x.selector)});
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      await p.locator('#header').evaluate((e,w)=>e.dataset.marker=w===1500?'header/menu-profile':'search-bar/menu-profile',width);
+      for (let pass=0;pass<2;pass++) {
+        await p.locator('#avatar').hover();
+        const links=p.locator('li > a');
+        assert.equal(await links.count(),7);
+        await p.locator('li .badge').first().waitFor({state:'hidden',timeout:2500});
+        assert.equal(await p.locator('li .badge:visible').count(),0);
+        assert.deepEqual(await p.locator('li div:visible').allTextContents(),['8','Новое сообщение','Новое','Новое','Новое']);
+        assert.equal(await p.locator('#other .badge').isVisible(),true);
+        assert.equal(await links.first().innerText(),'Раздел');
+        await links.first().click({trial:true,timeout:2000});
+        await p.locator('h1').hover();
+        assert.equal(await links.count(),0);
       }
     }
   });

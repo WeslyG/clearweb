@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.5.0
-! TimeUpdated: 2026-12-21T14:08:28Z
+! Version: 1.2.5.1
+! TimeUpdated: 2026-12-21T14:22:58Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -83,6 +83,8 @@ avito.ru#$#[class*="top_main"]:has(> [class*="sideContent_main"] [data-marker="s
 avito.ru##[data-marker="promo-widget"]:has([data-marker="search-widget/vertical-promo-autoteka-rec"])
 ! Авито. Только отдельная метка «Новое» рядом со ссылкой в меню профиля.
 avito.ru#?#[data-marker="profile-sidebar"] a.js-sidebar-menu-list-item-link + div:last-child:not([role]):not(:has(*)):contains(/^Новое$/)
+! Авито. Метка внутри ссылки в меню под аватаром в обеих версиях шапки.
+avito.ru#?#[data-marker="header/tooltip-list-item"] > a > span > div:only-child:not([role]):has(> span:only-child:not([role])):not(:has(> span > *)):contains(/^Новое$/)
 !
 ! Пикабу. Боковое меню промокодов.
 pikabu.ru##.promocodes-menu

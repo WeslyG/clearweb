@@ -20,7 +20,7 @@ export function chromeEvidence(site,rules,proof,now=Date.now()) {
 
 // A signed-in check supplies evidence only for its own CSS, never for a missed
 // public page. Store no private routes, IDs or account details.
-const privateViews={orders:['list','order'],profile:['menu']};
+const privateViews={orders:['list','order'],profile:['menu','dropdown']};
 export function manualEvidence(site,rules,proof,check,now=Date.now()) {
   if (!site.manualChecks?.includes(check) || !Object.hasOwn(privateViews,check)) return;
   return checkVisits(site,rules,proof,now,check);
@@ -44,6 +44,7 @@ function checkVisits(site,rules,proof,now,manualCheck) {
     for (const [id,count] of Object.entries(sample.effects)) {
       const rule=css.find(r=>r.id===id);
       if (!rule || !Number.isSafeInteger(count) || count<1) return;
+      if (rule.manualView && !sample.visit.endsWith('/'+rule.manualView)) return;
       if (manualCheck==='orders' && rule.selector.includes('[data-auto="order-item"] >')!==sample.visit.endsWith('/order')) return;
       observed.add(id);
     }

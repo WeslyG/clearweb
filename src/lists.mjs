@@ -9,8 +9,11 @@ export const rulesForHost = (rules, host) => rules.filter(r => r.domains.some(d 
 const closeMusicAd = '[data-floating-ui-portal] [role="dialog"][aria-modal="true"][class*="CommunicationModal_root__"]:has([class*="CommunicationModal_disclaimer__"]) button[aria-label="Закрыть"][class*="CommunicationModal_closeButton__"]';
 const musicRule = `music.yandex.ru#%#//scriptlet('trusted-click-element', '${closeMusicAd}', 'clickType:native', '', '', '60')`;
 
-// Profile counters have the same structure. Only this exact text check needs ExtendedCss.
-const avitoBadge='avito.ru#?#[data-marker="profile-sidebar"] a.js-sidebar-menu-list-item-link + div:last-child:not([role]):not(:has(*)):contains(/^Новое$/)';
+// Exact text protects counters. The sidebar and the avatar dropdown have separate layouts.
+const avitoBadges=new Map([
+  ['avito.ru#?#[data-marker="profile-sidebar"] a.js-sidebar-menu-list-item-link + div:last-child:not([role]):not(:has(*)):contains(/^Новое$/)','menu'],
+  ['avito.ru#?#[data-marker="header/tooltip-list-item"] > a > span > div:only-child:not([role]):has(> span:only-child:not([role])):not(:has(> span > *)):contains(/^Новое$/)','dropdown'],
+]);
 const manualHosts=new Map([['market.yandex.ru','orders'],['market.ya.ru','orders'],['avito.ru','profile']]);
 
 // Only wrappers in the standalone desktop video feed may lose their layout boxes.
@@ -95,8 +98,8 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
     const item = RuleParser.parse(line);
     const targets = item.domains?.children?.map(d=>d.value) || [];
     const trusted = item.type === 'ScriptletInjectionRule' && line === musicRule;
-    const badge = item.type==='ElementHidingRule' && line===avitoBadge &&
-      sites.some(s=>s.domain==='avito.ru' && s.manualChecks?.includes('profile'));
+    const badge = item.type==='ElementHidingRule' &&
+      sites.some(s=>s.domain==='avito.ru' && s.manualChecks?.includes('profile')) && avitoBadges.get(line);
     const selector = trusted ? closeMusicAd : item.body?.selectorList?.value;
     const style = item.body?.declarationList?.value;
     const fail = msg => { throw Error('filter.txt:'+(i+1)+' '+msg) };
@@ -134,6 +137,7 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
       rule.manualCheck='orders';
     if (badge) {
       rule.manualCheck='profile';
+      rule.manualView=badge;
       rule.extended=true;
     } else if (trusted) {
       const [name,...args]=item.body.children[0].children.map(p=>p.value.slice(1,-1));
