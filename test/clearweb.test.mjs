@@ -301,6 +301,84 @@ for (const [domain,[ad,good]] of Object.entries(fixtures)) test(domain+' preserv
     assert.equal(r.lostControls,0);
   });
 });
+const campaign='<a href="/ad?erid=sample">Акция</a>';
+const slider=extra=>`<section><div class="swiper"><div class="swiper-wrapper">
+  <div class="swiper-slide">${campaign}</div><div class="swiper-slide">${extra}</div>
+  </div></div></section>`;
+const adfox='<aside class="HH-Banner-Adfox">Баннер</aside>';
+const searchAd='<div class="banner-search-place-wrapper">'+adfox+'</div>';
+const special='<div class="special-container"><div class="feed-special-iframe-bridge"><iframe src="https://effect.habr.com/s/demo"></iframe></div></div>';
+const panels={
+  'domclick.ru':[
+    `<header><div class="ToplineBanner-toplineBanner--v">
+      <a class="ToplineBanner-link--v">Розыгрыш</a><span class="ControlsForBanner-close--v">×</span>
+      </div><nav><a href="#buy">Купить</a><div class="navItem-root--v navItem-withPromoWidget--v">
+      <a aria-label="Ссылка на акцию" href="#gift">Приз</a></div></nav></header>
+      ${slider('<a href="/rozygrysh-demo">Розыгрыш</a>')}`,
+    slider('<a class="keep" href="/card/sale__flat__1">Квартира</a>')+
+      '<header><div class="header-wrapper--v"><div class="PromoWidgetWrapper-root--v"><a class="keep">Профиль</a></div></div></header>'
+  ],
+  'cian.ru':[
+    `<div data-name="Offers"><div><div data-name="CianGtpBanner"><button>Попробовать</button></div></div></div>
+     <div><div data-name="NewbuildingBrokerSidebarBanner">Подбор</div></div>`,
+    `<div><div data-name="CianGtpBanner">Помощник</div><article class="keep" data-name="CardComponent">Объект</article></div>
+     <div><div data-name="NewbuildingBrokerSidebarBanner"><a class="keep" href="#owner">Продавец</a></div></div>
+     <div class="keep" data-name="OfferGallery">Фото</div><button class="keep" data-name="PromosBanner">Контакты</button>`
+  ],
+  'hh.ru':[
+    `<div class="magritte-grid-row"><div><div class="supernova-dashboard-footer"><span class="big-promo-link-wrapper">
+     <a href="https://adsrv.hh.ru/click">Акция</a></span></div></div></div>
+     <div class="magritte-card___example"><div class="HHC-Banner-Wrapper">${adfox}</div></div>
+     <div class="work-in-company-banner">${adfox}</div><div class="vacancy-sidebar-banners_magritte-grid">${adfox}</div>${adfox}`,
+    `<ol><li>${searchAd}<a class="keep" data-qa="serp-item__title" href="/vacancy/1">Вакансия</a>
+      <a class="keep" data-qa="vacancy-serp__vacancy_response" href="/apply?employerId=123">Откликнуться</a></li></ol>
+      <div class="supernova-dashboard-search"><input type="search" class="keep"></div>`
+  ],
+  'habr.com':[
+    `<style>.has-p-shaped{padding-top:200px}</style>
+     <div class="tm-page has-p-shaped"><div class="p-shaped-container"><div class="adfox-banner-background">Бренд</div></div><article class="keep">Статья</article></div>
+     <div class="header-banner-wrapper"><div class="banner-target">AdFox</div></div>
+     <div class="tm-page__sidebar">
+       <div class="block-wrapper" id="empty-rail" style="min-height:2000px"><div class="block"><div class="element-wrapper"><div class="adfox-banner-placeholder">Слот</div></div></div></div>
+       <div class="block-wrapper"><div class="block"><section class="keep">Новости</section><div class="element-wrapper"><div class="banner-target">Слот</div></div></div></div>
+     </div>
+     <div class="tm-layout__wrapper"><div class="container-wrapper"><div class="swiper-slide"><div class="banner">
+     <button class="advertising-button">Реклама</button><a class="banner-info">Акция</a></div></div></div></div>
+     <div class="tm-articles-list__after-article">${special}<section class="business-promoblock keep"><a class="tm-title__link" href="/ru/articles/1/">Публикация</a></section></div>
+     <section class="tm-block"><a class="tm-promo-block__item" href="https://effect.habr.com/a/demo">Анонс</a></section>
+     <div class="tm-bordered-card"><div class="tm-promo-post-link"><a href="https://effect.habr.com/a/demo">Анонс</a></div></div>`,
+    `<div class="tm-page__sidebar"><div class="element-wrapper keep">Лучшие авторы</div></div>
+      <article class="keep"><a class="tm-title__link">Материал</a><button class="article-comments-counter-link">Комментарии</button></article>
+      <div class="tm-articles-list__after-article">${special.replace('effect.habr.com','example.org').replace('special-container','special-container keep')}</div>`
+  ]
+};
+for (const [domain,[ads,good]] of Object.entries(panels)) test(domain+' filters dedicated slots and preserves adjacent content',async()=>{
+  await fixture(domain,ads+good,async(p,r)=>{
+    for (const rule of rulesForHost(rules,domain)) {
+      assert.ok((rule.style?r.styleEffects:r.unique)[rule.id]>0,'no independent effect on line '+rule.line);
+      if (!rule.style) assert.equal(await p.locator(rule.selector).filter({visible:true}).count(),0);
+    }
+    assert.equal(r.lostControls,0);
+    assert.equal(r.overflow,0);
+    assert.equal(await p.locator('.keep').count(),await p.locator('.keep:visible').count());
+    if (domain==='habr.com') {
+      assert.equal(await p.locator('.has-p-shaped').evaluate(e=>getComputedStyle(e).paddingTop),'0px');
+      assert.equal(await p.locator('#empty-rail').isVisible(),false);
+      assert.equal(await p.locator('.banner-target:visible').count(),0);
+    }
+    if (domain==='hh.ru') await p.locator('[data-qa="vacancy-serp__vacancy_response"]').click({trial:true});
+  });
+});
+
+test('Habr may only reset the top padding with the branding container present',()=>{
+  const raw=readFileSync('filter.txt','utf8');
+  const line=raw.split(/\r?\n/).find(s=>s.startsWith('habr.com#$#'));
+  assert.ok(line);
+  for (const changed of [line.replace('habr.com','hh.ru'),line.replace('padding-top','margin-top'),
+      line.replace(':has(> .p-shaped-container > .adfox-banner-background)','')])
+    assert.throws(()=>load(raw.replace(line,()=>changed)));
+});
+
 test('Avito permits only the reviewed ExtendedCss selectors and profile scopes',()=>{
   const raw=readFileSync('filter.txt','utf8');
   const lines=raw.split(/\r?\n/).filter(s=>s.startsWith('avito.ru#?#'));

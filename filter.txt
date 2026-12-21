@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.5.1
-! TimeUpdated: 2026-12-21T14:22:58Z
+! Version: 1.2.6.0
+! TimeUpdated: 2026-12-21T14:55:45Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -103,3 +103,26 @@ rbc.ru##aside.aside :is(a[class*="styles_timer-side__"]:is([href*="?erid=" i], [
 rbc.ru##:is(.page > .fox-tail.with-preloader, aside.aside .fox-tail.with-preloader, aside.bside .sticky-container > [class*="BsideBannerMainPage_right-"]:has(.fox-tail.with-preloader)):not(:has(article, nav, video, input))
 ! Карусели только с рекламными ссылками. Смешанные подборки остаются целиком.
 rbc.ru##.central-publisher-item:has(> .video-showcase:only-child a.video-showcase-card:is([href*="?erid=" i], [href*="&erid=" i]), > .content-cards:only-child .commercial-slider a.content-card-action:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(a[href]:not(:is([href*="?erid=" i], [href*="&erid=" i])), nav, input, h1))
+!
+! Домклик. Верхняя полоса, акция в шапке и карусель только с рекламными ссылками.
+domclick.ru##header [class*="ToplineBanner-toplineBanner--"]:has(a[class*="ToplineBanner-link--"]):has([class*="ControlsForBanner-close--"]):not(:has(form, nav, input))
+domclick.ru##header :is([class*="navItem-root--"][class*="navItem-withPromoWidget--"], [class*="header-wrapper--"] > [class*="PromoWidgetWrapper-root--"]):has(a[aria-label^="Ссылка на акцию"]):not(:has(a:not([aria-label^="Ссылка на акцию"]), form, input))
+domclick.ru##section:has(> .swiper > .swiper-wrapper > .swiper-slide a:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(a[href]:not([href*="?erid=" i], [href*="&erid=" i], [href*="/rozygrysh-"]), form, input, article, h2, [data-testid="card"]))
+!
+! Циан. Помощник в выдаче и предложение подбора в правой колонке.
+cian.ru##div:has(> :is([data-name="CianGtpBanner"], [data-name="NewbuildingBrokerSidebarBanner"]):only-child):not(:has(form, input, a[href], [data-name="CardComponent"], [data-name="ContactActionsLayout"]))
+!
+! hh.ru. Баннеры AdFox и рекламная строка под поиском. Строки вакансий сохраняются.
+hh.ru##[class*="magritte-grid-row"]:has(> :only-child > .supernova-dashboard-footer:only-child .big-promo-link-wrapper a[href*="//adsrv.hh.ru/"]):not(:has(form, input, h1))
+hh.ru##[class*="magritte-card___"]:has(.HHC-Banner-Wrapper > aside.HH-Banner-Adfox):not(:has(input, form, [data-qa="serp-item__title"], a[href*="/vacancy/"]))
+hh.ru##:is(.banner-search-place-wrapper, [class*="vacancy-sidebar-banners_"], .work-in-company-banner):has(> aside.HH-Banner-Adfox):not(:has(form, [data-qa="serp-item__title"], a[href*="/vacancy/"], [data-qa^="vacancy-response"]))
+hh.ru##aside.HH-Banner-Adfox:not(.HHC-Banner-Wrapper > *, .banner-search-place-wrapper > *, [class*="vacancy-sidebar-banners_"] > *, .work-in-company-banner > *):not(:has(form, [data-qa="serp-item__title"], [data-qa^="vacancy-response"]))
+!
+! Хабр. Брендирование, AdFox, плавающая полоса и промоблоки в ленте и статьях.
+habr.com##.tm-page.has-p-shaped > .p-shaped-container > .adfox-banner-background
+habr.com#$#.tm-page.has-p-shaped:has(> .p-shaped-container > .adfox-banner-background) { padding-top: 0 !important; }
+habr.com##:is(.header-banner-wrapper, .tm-page__sidebar .block-wrapper:has(> .block:only-child > .element-wrapper:only-child), .tm-page__sidebar .block > .element-wrapper:not(:only-child)):has(.adfox-banner-placeholder, .banner-target):not(:has(article, nav, form, .tm-article-list-block))
+habr.com##.tm-layout__wrapper > .container-wrapper:has(.swiper-slide .banner > .advertising-button):not(:has(nav, form, article, a:not(.banner-info)))
+habr.com##:is(.tm-articles-list__after-article > .special-container, .tm-article-blocks > .sponsor-block):has(.feed-special-iframe-bridge iframe[src*="//effect.habr.com/"]):not(:has(article, form, .tm-article-body))
+habr.com##section.tm-block:has(a.tm-promo-block__item[href*="//effect.habr.com/"]):not(:has(article, a:not(.tm-promo-block__item)))
+habr.com##:is(.tm-article-list-block__item, .tm-bordered-card):has(> .tm-promo-post-link:only-child a[href*="//effect.habr.com/"]):not(:has(article, .tm-title__link))

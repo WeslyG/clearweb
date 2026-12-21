@@ -121,7 +121,10 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
         style==='overflow: visible !important;';
       const avitoFix=targets.length===1 && targets[0]==='avito.ru' &&
         avitoStyles.has(selector) && avitoStyles.get(selector)===style;
-      if (!marketFix && !diskFix && !avitoFix) fail('Review new CSS declarations before enabling them');
+      const habrFix=targets.length===1 && targets[0]==='habr.com' &&
+        selector==='.tm-page.has-p-shaped:has(> .p-shaped-container > .adfox-banner-background)' &&
+        style==='padding-top: 0 !important;';
+      if (!marketFix && !diskFix && !avitoFix && !habrFix) fail('Review new CSS declarations before enabling them');
     }
     for (const domain of targets) {
       const key = domain + '\n' + selector;
