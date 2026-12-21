@@ -15,6 +15,19 @@ const layout='[data-apiary-widget-name="@light/CommonWidgetsFeedLayout"]';
 const feed=`[data-apiary-widget-name="@yandex-market/LazyLoader-market"] > div > div:has(> ${batch} > div > ${layout} > [data-auto="SerpGrid"] [data-apiary-widget-name="@marketfront/RecomContentVideoSnippet"]):not(:has(> :not(script, ${batch})))`;
 const wrappers=`${feed} :is(${batch}, ${batch} > div, ${layout}, ${layout} > [data-auto="SerpGrid"])`;
 
+// Avito keeps the overlay theme after its banner is hidden. Keep the selector and
+// declaration paired so that a layout correction cannot be reused on another widget.
+const avitoHeader='[class*="stickyHeader_overDesktopHero"]:has(+ [data-marker="main-page-hero/slot"] [data-marker="main-page-hero/promo"])';
+const avitoMain='[class*="top_main"]:has(> [class*="sideContent_main"] [data-marker="side-block"] a[data-marker="side-block/business360-button"]):not(:has(> [class*="sideContent_main"] :is(form, input, button, [data-marker="item-photo"], a[href]:not([href*="/business360"])))) > [class*="mainContent_main"]';
+const avitoStyles=new Map([
+  ['[class*="stickyHeader_onDarkHero"][class*="stickyHeader_overDesktopHero"]:has(+ [data-marker="main-page-hero/slot"] [data-marker="main-page-hero/promo"]) :is([data-marker="search-form/logo"], [data-marker="search-bar/favorites"], [data-marker="search-bar/messenger"], [data-marker="search-bar/notifications"]) svg','filter: brightness(0) !important;'],
+  [avitoHeader+' [class*="searchInputFrameRedesign"]:has(> [data-marker="search-form"])','border-color: #0af !important;'],
+  [avitoHeader+' button:is([data-marker="top-rubricator/all-categories"], [data-marker="top-rubricator/all-categories-icon"]):not(:disabled)','background-color: #0af !important; color: #fff !important;'],
+  [avitoMain+':has([data-marker="visual-rubricator"])','width: 100% !important;'],
+  [avitoMain+' [data-marker="visual-rubricator"] [class*="gridMain"]:has(> a[data-marker^="visual-rubricator/block-"])',
+    'display: grid !important; max-width: none !important; grid-template-rows: none !important;'],
+]);
+
 export function publicUrl(url, site) {
   const u = new URL(url);
   const foodSearch = ['eda.yandex.ru','eda.yandex'].includes(u.hostname) && u.pathname==='/search';
@@ -95,8 +108,7 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
       const diskFix=disk && selector==='html.m-client > body:not([style*="overflow"]):has(> #app > .root_page_listing > .root__wrapper > [data-testid="mf-smart-global-bar"])' &&
         style==='overflow: visible !important;';
       const avitoFix=targets.length===1 && targets[0]==='avito.ru' &&
-        selector==='[class*="stickyHeader_onDarkHero"][class*="stickyHeader_overDesktopHero"]:has(+ [data-marker="main-page-hero/slot"] [data-marker="main-page-hero/promo"]) :is([data-marker="search-form/logo"], [data-marker="search-bar/favorites"], [data-marker="search-bar/messenger"], [data-marker="search-bar/notifications"]) svg' &&
-        style==='filter: brightness(0) !important;';
+        avitoStyles.has(selector) && avitoStyles.get(selector)===style;
       if (!marketFix && !diskFix && !avitoFix) fail('Review new CSS declarations before enabling them');
     }
     for (const domain of targets) {

@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.2.1
-! TimeUpdated: 2026-12-21T10:46:22Z
+! Version: 1.2.3.0
+! TimeUpdated: 2026-12-21T11:07:15Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -67,6 +67,13 @@ drom.ru##div:has(> iframe[src^="https://cdn.flavii.ru/banners/"]:only-child)
 avito.ru##[data-marker="main-page-hero/slot"]:has([data-marker="main-page-hero/promo"])
 ! После скрытия тёмной подложки возвращаем контраст надписи и трёх значков до прокрутки.
 avito.ru#$#[class*="stickyHeader_onDarkHero"][class*="stickyHeader_overDesktopHero"]:has(+ [data-marker="main-page-hero/slot"] [data-marker="main-page-hero/promo"]) :is([data-marker="search-form/logo"], [data-marker="search-bar/favorites"], [data-marker="search-bar/messenger"], [data-marker="search-bar/notifications"]) svg { filter: brightness(0) !important; }
+! Штатные цвета поиска и кнопки «Все категории» ещё до прокрутки.
+avito.ru#$#[class*="stickyHeader_overDesktopHero"]:has(+ [data-marker="main-page-hero/slot"] [data-marker="main-page-hero/promo"]) [class*="searchInputFrameRedesign"]:has(> [data-marker="search-form"]) { border-color: #0af !important; }
+avito.ru#$#[class*="stickyHeader_overDesktopHero"]:has(+ [data-marker="main-page-hero/slot"] [data-marker="main-page-hero/promo"]) button:is([data-marker="top-rubricator/all-categories"], [data-marker="top-rubricator/all-categories-icon"]):not(:disabled) { background-color: #0af !important; color: #fff !important; }
+! Боковая витрина «Всё для бизнеса». Расширяем сетку категорий, сохраняя пропорции колонок сайта.
+avito.ru##[class*="top_main"]:has(> [class*="sideContent_main"] [data-marker="side-block"] a[data-marker="side-block/business360-button"]):not(:has(> [class*="sideContent_main"] :is(form, input, button, [data-marker="item-photo"], a[href]:not([href*="/business360"])))) > [class*="sideContent_main"]
+avito.ru#$#[class*="top_main"]:has(> [class*="sideContent_main"] [data-marker="side-block"] a[data-marker="side-block/business360-button"]):not(:has(> [class*="sideContent_main"] :is(form, input, button, [data-marker="item-photo"], a[href]:not([href*="/business360"])))) > [class*="mainContent_main"]:has([data-marker="visual-rubricator"]) { width: 100% !important; }
+avito.ru#$#[class*="top_main"]:has(> [class*="sideContent_main"] [data-marker="side-block"] a[data-marker="side-block/business360-button"]):not(:has(> [class*="sideContent_main"] :is(form, input, button, [data-marker="item-photo"], a[href]:not([href*="/business360"])))) > [class*="mainContent_main"] [data-marker="visual-rubricator"] [class*="gridMain"]:has(> a[data-marker^="visual-rubricator/block-"]) { display: grid !important; max-width: none !important; grid-template-rows: none !important; }
 avito.ru##[data-marker="promo-widget"]:has([data-marker="search-widget/vertical-promo-autoteka-rec"])
 !
 ! Пикабу. Боковое меню промокодов.

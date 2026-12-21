@@ -145,10 +145,11 @@ test('Market: other dialogs stay locked',async()=>{
     assert.equal(await p.getByText('Адрес').isVisible(),true);
   });
 });
+const business='<div class="sideContent_main"><section data-marker="side-block"><a href="/business360" data-marker="side-block/business360-button">Всё для бизнеса</a></section></div>';
 const fixtures={
  'auto.ru':['<div class="ListingCars__aiChatBanner">ИИ</div><div class="CreditPromoBanner-abc"><a href="/promo/loan-giveaway/">Розыгрыш</a></div>','<div class="CreditPromoBanner-other keep">Калькулятор</div>'],
  'drom.ru':['<div><iframe src="https://cdn.flavii.ru/banners/a"></iframe></div>','<div class="keep"><iframe src="https://cdn.flavii.ru/banners/b"></iframe><button>Контакты</button></div>'],
- 'avito.ru':['<div data-marker="main-page-hero/slot"><a data-marker="main-page-hero/promo">Акция</a></div><div data-marker="promo-widget"><div data-marker="search-widget/vertical-promo-autoteka-rec">Акция</div></div>','<div class="keep" data-marker="promo-widget">Карточка</div>'],
+ 'avito.ru':['<div data-marker="main-page-hero/slot"><a data-marker="main-page-hero/promo">Акция</a></div><div data-marker="promo-widget"><div data-marker="search-widget/vertical-promo-autoteka-rec">Акция</div></div><div class="top_main">'+business+'</div>','<div class="keep" data-marker="promo-widget">Карточка</div>'],
  'pikabu.ru':['<div class="promocodes-menu">Купон</div>','<article class="story keep">Пост</article>'],
  'ozon.ru':['<div data-widget="seasonWidget">Зима</div>','<div class="keep" data-widget="paginator">Каталог</div>'],
  'mvideo.ru':['<mvid-main-banner>Промо</mvid-main-banner>','<div class="keep">Выбор товара</div>'],
@@ -162,13 +163,16 @@ for (const [domain,[ad,good]] of Object.entries(fixtures)) test(domain+' preserv
     assert.equal(r.lostControls,0);
   });
 });
-test('Avito only allows the scoped header contrast correction',()=>{
+test('Avito limits each declaration to its own selector',()=>{
   const raw=readFileSync('filter.txt','utf8');
-  const rule=rulesForHost(rules,'avito.ru').find(r=>r.style);
-  assert.ok(rule);
-  for (const bad of [raw.replace(rule.selector,'svg'),raw.replace(rule.style,'filter: invert(1) !important;'),
-    raw.replace('avito.ru#$#','avito.ru,drom.ru#$#')])
-    assert.throws(()=>load(bad),/Review new CSS/);
+  const styles=rulesForHost(rules,'avito.ru').filter(r=>r.style);
+  assert.equal(styles.length,5);
+  for (const {selector,style} of styles) {
+    const replace=text=>raw.replace('avito.ru#$#'+selector+' { '+style+' }',()=>text);
+    for (const bad of [replace('avito.ru#$#svg { '+style+' }'),replace('avito.ru#$#'+selector+' { filter: invert(1) !important; }'),
+      replace('avito.ru,drom.ru#$#'+selector+' { '+style+' }')])
+      assert.throws(()=>load(bad),/Review new CSS/);
+  }
 });
 for (const width of [1500,1120]) test('Avito keeps the wordmark and three icons legible at '+width,async()=>{
   const dark='stickyHeader_overDesktopHero stickyHeader_onDarkHero';
@@ -178,7 +182,9 @@ for (const width of [1500,1120]) test('Avito keeps the wordmark and three icons 
   const html=`<style>body{background:white}header{position:sticky;top:0;display:flex;gap:16px}
     header a{display:flex}svg{display:block}.badge{background:red;width:10px;height:10px}</style>
     <header class="${dark}"><a href="#logo" data-marker="search-form/logo"><svg width="100" height="30"><path fill="white" d="M0 0H100V30H0Z"/></svg></a>
-      <input data-marker="search-form/suggest/input">${icons}<span class="badge"></span>
+      <button data-marker="top-rubricator/all-categories${width===1120?'-icon':''}" aria-expanded="false">Все категории</button>
+      <div class="searchInputFrameRedesign" style="border:2px solid transparent"><div data-marker="search-form">
+        <input data-marker="search-form/suggest/input"></div></div>${icons}<span class="badge"></span>
       <a data-marker="search-bar/bonuses"><svg width="28" height="28" style="background:orange"></svg></a></header>
     ${promo}<a data-marker="visual-rubricator/block-test" href="#category">Раздел</a>`;
   await fixture('avito.ru',html,async(p,r)=>{
@@ -191,6 +197,15 @@ for (const width of [1500,1120]) test('Avito keeps the wordmark and three icons 
     const header=p.locator('header');
     const slot=p.locator('[data-marker="main-page-hero/slot"]');
     assert.equal(await slot.isVisible(),false);
+    const frame=p.locator('.searchInputFrameRedesign');
+    const button=header.locator('button');
+    const color=()=>frame.evaluate(e=>getComputedStyle(e).borderTopColor);
+    assert.equal(await color(),'rgb(0, 170, 255)');
+    assert.deepEqual(await button.evaluate(e=>[getComputedStyle(e).backgroundColor,getComputedStyle(e).color]),
+      ['rgb(0, 170, 255)','rgb(255, 255, 255)']);
+    await button.click({trial:true});
+    await header.locator('input').fill('Проверка');
+    assert.equal(await header.locator('input').inputValue(),'Проверка');
     assert.equal(await p.locator('input[data-marker],a[data-marker^="visual-rubricator/"]').count(),2);
     assert.equal(await p.locator('[data-marker="search-bar/bonuses"] svg').evaluate(e=>getComputedStyle(e).filter),'none');
     // A white SVG on white still passes isVisible(). Check the rendered pixels.
@@ -210,15 +225,56 @@ for (const width of [1500,1120]) test('Avito keeps the wordmark and three icons 
     await p.waitForFunction(()=>scrollY>0);
     await header.evaluate(e=>e.className='stickyHeader_heroCollapsed');
     assert.equal(await matched.count(),0);
+    assert.equal(await color(),'rgba(0, 0, 0, 0)');
     await p.mouse.wheel(0,-600);
     await p.waitForFunction(()=>scrollY===0);
     await header.evaluate((e,cls)=>e.className=cls,dark);
     assert.equal(await matched.count(),4);
     await slot.evaluate(e=>e.remove());
     assert.equal(await matched.count(),0);
+    assert.equal(await color(),'rgba(0, 0, 0, 0)');
     await header.evaluate((e,markup)=>e.insertAdjacentHTML('afterend',markup),promo);
     assert.equal(await matched.count(),4);
     assert.equal(await slot.isVisible(),false);
+    assert.equal(await color(),'rgb(0, 170, 255)');
+  });
+});
+test('Avito business sidebar frees the full row, preserving both category rows and mixed content',async()=>{
+  const tiles=Array.from({length:10},(_,i)=>'<a data-marker="visual-rubricator/block-test" href="/'+(i===8?'business360':'category')+
+    '" style="grid-row:'+(i<5?1:2)+';grid-column:span '+([4,5].includes(i)?2:3)+'">Раздел</a>').join('');
+  const html=`<style>.top_main {display:flex;gap:36px;width:1316px}.mainContent_main{width:980px}
+    .gridMain{display:flex;flex-wrap:wrap;gap:6px;max-width:980px;grid-template-columns:repeat(14,1fr);grid-template-rows:repeat(2,90px)}
+    .gridMain a{height:102px;flex:0 0 18%}.sideContent_main{width:300px}
+    @media(max-width:1365px){.top_main,.mainContent_main{width:964px}.sideContent_main{display:none}}</style>
+    <div class="top_main"><div class="mainContent_main"><div data-marker="visual-rubricator">
+      <div class="gridMain">${tiles}</div></div></div>${business}</div><div id="feed">Объявления</div>`;
+  await fixture('avito.ru',html,async(p,r)=>{
+    assert.equal(r.lostControls,0);
+    const aside=p.locator('.sideContent_main'),grid=p.locator('.gridMain');
+    for (const width of [1500,1120,1366]) {
+      await p.setViewportSize({width,height:810});
+      assert.equal(await aside.isVisible(),false);
+      assert.equal(await grid.locator('a:visible').count(),10);
+      assert.equal(await grid.locator('a[href="/business360"]').isVisible(),true);
+      assert.ok(await grid.evaluate(g=>{
+        const outer=g.closest('.top_main').getBoundingClientRect();
+        const boxes=[...g.children].map(e=>e.getBoundingClientRect());
+        return [0,5].every(i=>Math.abs(boxes[i].left-outer.left)<1 && Math.abs(boxes[i+4].right-outer.right)<1 &&
+          boxes.slice(i,i+5).every(b=>b.top===boxes[i].top)) && boxes[4].bottom<=boxes[5].top &&
+          boxes[9].bottom<=document.querySelector('#feed').getBoundingClientRect().top;
+      }));
+    }
+    for(const extra of ['<a href="/other">Ещё раздел</a>','<form>Форма</form>','<input>',
+      '<button>Открыть</button>','<div data-marker="item-photo">Фото</div>']){
+      await aside.evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),extra);
+      assert.equal(await aside.isVisible(),true);
+      assert.equal(await grid.evaluate(g=>g.offsetWidth),980);
+      await aside.evaluate(n=>n.lastElementChild.remove());
+      assert.equal(await aside.isVisible(),false);
+    }
+    await aside.locator('a').evaluate(e=>e.removeAttribute('data-marker'));
+    assert.equal(await aside.isVisible(),true);
+    assert.equal(await grid.evaluate(g=>getComputedStyle(g).display),'flex');
   });
 });
 test('RBC removes labelled placements and late commercial sliders, keeping the player and news',async()=>{
