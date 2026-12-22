@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.6.0
-! TimeUpdated: 2026-12-21T14:55:45Z
+! Version: 1.2.7.0
+! TimeUpdated: 2026-12-22T01:38:37Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -86,8 +86,11 @@ avito.ru#?#[data-marker="profile-sidebar"] a.js-sidebar-menu-list-item-link + di
 ! Авито. Метка внутри ссылки в меню под аватаром в обеих версиях шапки.
 avito.ru#?#[data-marker="header/tooltip-list-item"] > a > span > div:only-child:not([role]):has(> span:only-child:not([role])):not(:has(> span > *)):contains(/^Новое$/)
 !
-! Пикабу. Боковое меню промокодов.
+! Пикабу. Промокоды и слоты AdFox в шапке, боковой колонке, ленте и у комментариев.
 pikabu.ru##.promocodes-menu
+pikabu.ru##:is(.header_with-ads > .external_branding.ads-placeholder, .sidebar-block.sidebar-block_placeholder, .page-story__before-comments > .ads-under-post, .page-story > .page-story__under-comments.ads-placeholder):has(> [id^="adfox_"]):not(:has(> :not(script, [id^="adfox_"]), nav, form, article))
+pikabu.ru##article.story:has(> .story__main.story__placeholder > [id^="adfox_"]):not(:has(> :not(.story__left, .story__placeholder), .story__title, .story__content, .story__footer, form, video, nav, .comments))
+pikabu.ru##.header-right-menu > a.promo-button:is([href*="//yandex.ru/adfox/"], [href*="//ads.adfox.ru/"])
 !
 ! Ozon и М.Видео. Сезонные рекламные витрины.
 ozon.ru##[data-widget="seasonWidget"]
@@ -95,6 +98,10 @@ mvideo.ru##mvid-main-banner
 !
 ! Яндекс. Только ссылка на товар с маркировкой в ленте.
 ya.ru##a.post-product-clickout[href*="erid=" i]
+!
+! Главная Mail. Боковые и горизонтальные баннеры с загруженной рекламой.
+mail.ru##.widget__container:has(> :only-child > .tgbv-wrapper__trap .mailru-visibility-check):not(:has(input, form, nav, article))
+mail.ru##.tgb-wrapper__trap:has(.tgb-wrapper__container .mailru-visibility-check):not(:has(input, form, nav, article))
 !
 ! РБК. Маркированные вставки в шапке и боковой ленте.
 rbc.ru##.wrapper-top-line-branding:has(.branding-block > a.branding-block-link:is([href*="?erid=" i], [href*="&erid=" i]):only-child):not(:has(nav, button, a[href]:not(.branding-block-link)))

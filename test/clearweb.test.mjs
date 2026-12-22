@@ -25,6 +25,66 @@ async function fixture(domain,html,check) {
     await check(page,result,site);
   } finally { await page.close() }
 }
+test('Mail hides loaded banners and keeps search, news and mixed widgets',async()=>{
+  const ad='<div class="mailru-visibility-check"><span>Реклама</span></div>';
+  const side='<div class="tgbv-wrapper__trap">'+ad+'</div>';
+  const top='<div class="tgb-wrapper__container">'+ad+'</div>';
+  await fixture('mail.ru',`
+    <div class="widget__container target"><div>${side}</div></div>
+    <div class="tgb-wrapper__trap target">${top}</div>
+    <div class="widget__container"><div>${side}<article class="keep">Новость</article></div></div>
+    <div class="tgb-wrapper__trap">${top}<form><input name="q" class="keep"></form></div>
+    <div class="widget__container keep">Почта</div>
+    <div class="tgb-wrapper__trap keep">Сервисы</div>`,async(p,r)=>{
+      assert.equal(await p.locator('.target:visible').count(),0);
+      assert.equal(await p.locator('.keep:visible').count(),4);
+      assert.deepEqual(Object.values(r.unique),[1,1]);
+      assert.equal(r.lostControls,0);
+    });
+});
+test('Pikabu collapses branding without hiding the navigation, story or comments',async()=>{
+  const bg='<div id="adfox_top"><div class="adfox-banner-background" style="height:200px">Баннер</div></div>';
+  await fixture('pikabu.ru',`
+    <header class="header_with-ads">
+      <div class="ads-placeholder external_branding">${bg}</div>
+      <div class="header__wrapper" style="height:64px">
+        <div class="header-right-menu">
+          <a class="promo-button" href="https://ads.adfox.ru/example">Промо</a>
+          <a class="promo-button keep" href="/stories">Раздел</a>
+        </div>
+      </div>
+    </header>
+    <article class="story keep"><h2 class="story__title">Пост</h2>
+      <div class="ads-placeholder external_branding keep">${bg.replace('adfox_top','adfox_inside')}</div></article>
+    <div class="comments keep">Обсуждение</div>`,async(p,r)=>{
+      assert.equal((await p.locator('header').boundingBox()).height,64);
+      assert.equal(await p.locator('.keep:visible').count(),4);
+      assert.equal(r.lostControls,0);
+      assert.deepEqual(Object.values(r.unique).sort(),[0,0,1,1]);
+    });
+});
+test('Pikabu only collapses dedicated AdFox slots around stories and comments',async()=>{
+  const slot=id=>'<div id="adfox_'+id+'">Баннер</div><script></script>';
+  const feed=id=>'<div class="story__main story__placeholder">'+slot(id)+'</div>';
+  await fixture('pikabu.ru',`
+    <div class="sidebar-block sidebar-block_placeholder target">${slot('side')}</div>
+    <div class="sidebar-block sidebar-block_placeholder keep">${slot('mixed')}<nav>Меню</nav></div>
+    <article class="story target"><div class="story__left"></div>${feed('paid')}</article>
+    <article class="story keep">${feed('post')}<div class="story__content">Текст</div></article>
+    <div class="page-story">
+      <div class="page-story__before-comments">
+        <div class="ads-under-post target">${slot('pre')}</div>
+        <button class="keep">Ответить</button>
+      </div>
+      <div class="comments keep">Комментарии</div>
+      <div class="page-story__under-comments ads-placeholder target">${slot('postscript')}</div>
+    </div>`,async(p,r)=>{
+      assert.equal(await p.locator('.target:visible').count(),0);
+      assert.equal(await p.locator('.keep:visible').count(),4);
+      assert.equal(r.lostControls,0);
+      assert.deepEqual(Object.values(r.unique).sort(),[0,0,1,3]);
+    });
+});
 test('subscription declares a single four-hour expiry',()=>{
   const raw=readFileSync('filter.txt','utf8');
   const header='! Expires: 4 hours';
@@ -288,7 +348,12 @@ const fixtures={
  'auto.ru':['<div class="ListingCars__aiChatBanner">ИИ</div><div class="CreditPromoBanner-abc"><a href="/promo/loan-giveaway/">Розыгрыш</a></div>','<div class="CreditPromoBanner-other keep">Калькулятор</div>'],
  'drom.ru':['<div><iframe src="https://cdn.flavii.ru/banners/a"></iframe></div>','<div class="keep"><iframe src="https://cdn.flavii.ru/banners/b"></iframe><button>Контакты</button></div>'],
  'avito.ru':['<div data-marker="main-page-hero/slot"><a data-marker="main-page-hero/promo">Акция</a></div><div data-marker="promo-widget"><div data-marker="search-widget/vertical-promo-autoteka-rec">Акция</div></div><div class="top_main">'+business+'</div>','<div class="keep" data-marker="promo-widget">Карточка</div>'],
- 'pikabu.ru':['<div class="promocodes-menu">Купон</div>','<article class="story keep">Пост</article>'],
+ 'pikabu.ru':[`<div class="promocodes-menu">Купон</div>
+    <header class="header_with-ads"><div class="ads-placeholder external_branding">
+      <div id="adfox_top"><div class="adfox-banner-background">Баннер</div></div></div>
+      <div class="header-right-menu"><a class="promo-button" href="https://yandex.ru/adfox/example">Акция</a></div>
+    </header>
+    <article class="story"><div class="story__main story__placeholder"><div id="adfox_feed">Баннер</div></div></article>`,'<article class="story keep">Пост</article>'],
  'ozon.ru':['<div data-widget="seasonWidget">Зима</div>','<div class="keep" data-widget="paginator">Каталог</div>'],
  'mvideo.ru':['<mvid-main-banner>Промо</mvid-main-banner>','<div class="keep">Выбор товара</div>'],
  'ya.ru':['<a class="post-product-clickout" href="/?erid=a">Реклама</a>','<a class="post-product-clickout keep" href="/card">Товар</a>']
