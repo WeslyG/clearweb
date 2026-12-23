@@ -85,6 +85,105 @@ test('Pikabu only collapses dedicated AdFox slots around stories and comments',a
       assert.deepEqual(Object.values(r.unique).sort(),[0,0,1,3]);
     });
 });
+test('ya.ru keeps search, ordinary feed cards and unrelated prompts',async()=>{
+  const sponsor='<div class="advert-card"><div class="advert-card__content" data-id="sample">Баннер</div></div>';
+  const label='<div class="main-home-banner"><span class="ad-mark__mark">Реклама</span></div>';
+  const promo='<a href="https://yabs.yandex.ru/example">Скачать</a>';
+  await fixture('ya.ru',`
+    <main class="body__wrapper">
+      <div class="main-home-banner__wrapper hide">${label}</div>
+      <div class="main-home-banner__wrapper">${label}<input name="text" class="keep"></div>
+      <ul class="masonry-feed">
+        <li class="feed__row hide">${sponsor}</li>
+        <li class="feed__row">${sponsor}<div class="card-content keep">Материал</div></li>
+        <li class="feed__row keep"><div class="advert-card">Нет рекламного содержимого</div></li>
+      </ul>
+    </main>
+    <div class="Distribution">
+      <div class="DistributionPopup hide" role="region">${promo}</div>
+      <div class="DistributionPopup keep" role="region"><a href="/help">Помощь</a></div>
+      <div class="DistributionPopup keep" role="region">${promo}<form>Настройки</form></div>
+    </div>`,async(p,r)=>{
+      assert.equal(await p.locator('.hide:visible').count(),0);
+      assert.equal(await p.locator('.keep:visible').count(),5);
+      assert.deepEqual(Object.values(r.unique).sort(),[0,1,1,1]);
+      assert.equal(r.lostControls,0);
+      await p.locator('main').evaluate(e=>e.classList.remove('body__wrapper'));
+      assert.equal(await p.locator('.DistributionPopup.hide').isVisible(),true);
+    });
+});
+for (const domain of ['vc.ru','dtf.ru'])
+test(domain+' keeps editorial links, comments and mixed feed items',async()=>{
+  const paid='<a href="https://booster.osnova.io/a/example">Промо</a>';
+  const cabinet='<a href="https://ads.vc.ru/cabinet">Разместить</a>';
+  const adfox='<a href="https://yandex.ru/adfox/example">Баннер</a>';
+  const entry=content=>'<div class="rotator rotator--limitless">'+content+'</div>';
+  await fixture(domain,`
+    <div class="supbar supbar--top hide">${adfox}</div>
+    <div class="supbar supbar--top">${adfox}<nav class="keep">Навигация</nav></div>
+    <div class="content-list">
+      ${entry('<article class="hide">'+paid+cabinet+'</article>')}
+      ${entry(paid+cabinet+'<a class="keep" href="/post">Запись</a>')}
+      ${entry(paid+cabinet+'<button class="comments-counter keep">Ответить</button>')}
+      ${entry(paid+cabinet+'<a class="comments-counter keep" href="/story#comments">Обсуждение</a>')}
+      ${entry('<article class="keep">'+paid+'Текст публикации</article>')}
+    </div>`,async(p,r)=>{
+      assert.equal(await p.locator('.hide:visible').count(),0);
+      assert.equal(await p.locator('.keep:visible').count(),5);
+      assert.equal(r.lostControls,0);
+      assert.equal(Object.values(r.unique).filter(n=>n===1).length,2);
+    });
+});
+test('vc.ru keeps unmarked header links and the search field',async()=>{
+  const link=path=>'<a class="distribution__link" href="'+path+'">Проект</a>';
+  const header=body=>'<div class="distribution header__main-distribution">'+body+'</div>';
+  await fixture('vc.ru','<div class="header__main">'+
+    header(link('/special/story?erid=test'))+header(link('/special/story'))+
+    header(link('/special/story?erid=test')+'<input>')+'</div>',async(p,r)=>{
+      assert.equal(await p.locator('.distribution:visible').count(),2);
+      assert.equal(await p.locator('.header__main input').isVisible(),true);
+      assert.equal(r.lostControls,0);
+      assert.deepEqual(Object.values(r.unique).sort(),[0,0,0,1]);
+    });
+});
+for (const [domain,slot,close] of [
+  ['vc.ru','sidebar-plus-ai-promo','sidebar-plus-ai-promo__close'],
+  ['dtf.ru','rotator rotator--limitless','banner-close']
+]) test(domain+' keeps sidebar widgets and hides only a dedicated ad',async()=>{
+  const ad='<div class="'+slot+'"><button class="'+close+'">Закрыть</button>Промо</div>';
+  await fixture(domain,`
+    <div class="sticky-stack-sidebar-section">
+      <div class="hide">${ad}</div>
+      <div>${ad}<div class="widget-item keep">Комментарии</div></div>
+      <div><div class="${slot} keep">Раздел</div></div>
+      <div><div class="widget-item keep">Тренды</div></div>
+    </div>
+    <div class="keep">${ad}</div>`,async(p,r)=>{
+      assert.equal(await p.locator('.hide').isVisible(),false);
+      assert.equal(await p.locator('.keep:visible').count(),4);
+      assert.equal(r.lostControls,0);
+      assert.equal(Object.values(r.unique).filter(n=>n===1).length,1);
+    });
+});
+test('DTF sidebar rotations retain ordinary links and ads without a close button are left alone',async()=>{
+  const close='<button class="banner-close">Закрыть</button>';
+  const cabinet='<a href="https://ads.vc.ru/cabinet">Разместить</a>';
+  const post='<a href="https://booster.osnova.io/a/sample">Промо</a>';
+  const banner='<a href="https://yandex.ru/adfox/sample">Баннер</a>';
+  const tile=(name,content)=>'<div class="'+name+'"><div class="rotator rotator--limitless">'+content+'</div></div>';
+  await fixture('dtf.ru',`<div class="sticky-stack-sidebar-section">
+    ${tile('hide',close+post+cabinet)}
+    <div class="hide"><div>${banner+close}</div></div>
+    ${tile('keep',close+post+cabinet+'<a href="/news">Новость</a>')}
+    ${tile('keep',banner)}
+    <div class="keep"><div>${close}Оповещение</div></div>
+  </div>`,async(p,r)=>{
+    assert.equal(await p.locator('.hide:visible').count(),0);
+    assert.equal(await p.locator('.keep:visible').count(),3);
+    assert.equal(r.lostControls,0);
+    assert.deepEqual(Object.values(r.unique).sort(),[0,0,2]);
+  });
+});
 test('subscription declares a single four-hour expiry',()=>{
   const raw=readFileSync('filter.txt','utf8');
   const header='! Expires: 4 hours';
@@ -356,10 +455,16 @@ const fixtures={
     <article class="story"><div class="story__main story__placeholder"><div id="adfox_feed">Баннер</div></div></article>`,'<article class="story keep">Пост</article>'],
  'ozon.ru':['<div data-widget="seasonWidget">Зима</div>','<div class="keep" data-widget="paginator">Каталог</div>'],
  'mvideo.ru':['<mvid-main-banner>Промо</mvid-main-banner>','<div class="keep">Выбор товара</div>'],
- 'ya.ru':['<a class="post-product-clickout" href="/?erid=a">Реклама</a>','<a class="post-product-clickout keep" href="/card">Товар</a>']
+ 'ya.ru':[`<a class="post-product-clickout" href="/?erid=a">Реклама</a>
+    <div class="main-home-banner__wrapper"><div class="main-home-banner"><span class="banner-tgo__mark">Реклама</span></div></div>
+    <ul class="masonry-feed" style="margin:0;padding:0"><li class="feed__row"><div class="advert-card-self-rendered">
+      <div class="advert-card-self-rendered__heading">Реклама</div></div></li></ul>`,
+    '<a class="post-product-clickout keep" href="/card">Товар</a>',
+    `<main class="body__wrapper"></main><div class="Distribution">
+      <div class="DistributionPopup" role="region"><a href="https://yabs.yandex.ru/example">Браузер</a></div></div>`]
 };
-for (const [domain,[ad,good]] of Object.entries(fixtures)) test(domain+' preserves adjacent content',async()=>{
-  await fixture(domain,'<div id="ads">'+ad+'</div>'+good,async(p,r)=>{
+for (const [domain,[ad,good,extra='']] of Object.entries(fixtures)) test(domain+' preserves adjacent content',async()=>{
+  await fixture(domain,'<div id="ads">'+ad+'</div>'+good+extra,async(p,r)=>{
     assert.equal(await p.locator('#ads > :visible').count(),0);
     assert.equal(await p.locator('.keep').isVisible(),true);
     assert.ok(rulesForHost(rules,domain).filter(rule=>!rule.style && !rule.manualCheck).every(rule=>r.hits[rule.id]>0));

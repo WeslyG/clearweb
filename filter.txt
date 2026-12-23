@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.7.0
-! TimeUpdated: 2026-12-22T01:38:37Z
+! Version: 1.2.8.0
+! TimeUpdated: 2026-12-23T01:32:15Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -96,12 +96,24 @@ pikabu.ru##.header-right-menu > a.promo-button:is([href*="//yandex.ru/adfox/"], 
 ozon.ru##[data-widget="seasonWidget"]
 mvideo.ru##mvid-main-banner
 !
-! Яндекс. Только ссылка на товар с маркировкой в ленте.
+! Яндекс. Маркированная товарная ссылка, баннер под поиском, отдельные рекламные карточки и предложение браузера.
 ya.ru##a.post-product-clickout[href*="erid=" i]
+ya.ru##.main-home-banner__wrapper:has(> .main-home-banner:only-child :is(.banner-tgo__mark, .ad-mark__mark)):not(:has(form, input, nav))
+ya.ru##ul.masonry-feed > li.feed__row:has(> :is(.advert-card-self-rendered, .advert-card):only-child :is(.advert-card-self-rendered__heading, .advert-card__content[data-id])):not(:has(.card-content, form, article))
+ya.ru##body:has(> main.body__wrapper) .Distribution > .DistributionPopup[role="region"]:has(a[href*="//yabs.yandex.ru/"]):not(:has(form, nav, input))
 !
 ! Главная Mail. Боковые и горизонтальные баннеры с загруженной рекламой.
 mail.ru##.widget__container:has(> :only-child > .tgbv-wrapper__trap .mailru-visibility-check):not(:has(input, form, nav, article))
 mail.ru##.tgb-wrapper__trap:has(.tgb-wrapper__container .mailru-visibility-check):not(:has(input, form, nav, article))
+!
+! vc.ru и DTF. Верхний AdFox и рекламные записи только со ссылками на продвижение.
+vc.ru,dtf.ru##.supbar.supbar--top:has(a[href*="//yandex.ru/adfox/"]):not(:has(article, nav, form, h1, a[href]:not([href*="//yandex.ru/adfox/"])))
+vc.ru,dtf.ru##.content-list > .rotator.rotator--limitless:has(a[href*="//booster.osnova.io/a/"]):has(a[href*="//ads.vc.ru/cabinet"]):not(:has(a[href]:not([href*="//booster.osnova.io/"], [href*="//ads.vc.ru/"]), form, input, h1, nav, .comments-counter))
+! vc.ru. Ссылка на маркированный спецпроект в шапке.
+vc.ru##.header__main > .distribution.header__main-distribution:has(> a.distribution__link[href*="/special/"]:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(input, form, nav, a:not(.distribution__link)))
+! В правой колонке сохраняем соседние виджеты трендов и комментариев.
+vc.ru##.sticky-stack-sidebar-section > div:has(> .sidebar-plus-ai-promo:only-child button.sidebar-plus-ai-promo__close):not(:has(.widget-item, input, nav, article, form))
+dtf.ru##.sticky-stack-sidebar-section > div:has(> :only-child button.banner-close):has(> .rotator.rotator--limitless, a[href*="//yandex.ru/adfox/"]):not(:has(.widget-item, a[href]:not([href*="//booster.osnova.io/a/"], [href*="//ads.vc.ru/cabinet"], [href*="//yandex.ru/adfox/"]), input, nav, article, form))
 !
 ! РБК. Маркированные вставки в шапке и боковой ленте.
 rbc.ru##.wrapper-top-line-branding:has(.branding-block > a.branding-block-link:is([href*="?erid=" i], [href*="&erid=" i]):only-child):not(:has(nav, button, a[href]:not(.branding-block-link)))
