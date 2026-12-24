@@ -25,6 +25,91 @@ async function fixture(domain,html,check) {
     await check(page,result,site);
   } finally { await page.close() }
 }
+test('Kommersant keeps navigation, news, mixed banners and unmarked partner links',async()=>{
+  const banner='<div class="adv_banner" data-adfox-area-id="sample"><div class="bw-slot">Баннер</div></div>';
+  const logo='<img class="k-footer__partner-logo" alt="Партнёр" width="60" height="30">';
+  const ad='<a aria-label="Реклама">Промо</a>';
+  await fixture('kommersant.ru',`
+    <div class="layout-root">
+      <section class="superbranding target">${banner}</section>
+      <div class="top-banners target"><div>${banner}</div></div>
+      <div class="top-banners">${banner}<nav class="keep">Меню</nav><article class="keep">Новость</article></div>
+      <header class="k-header"><div class="header-b target">${ad}</div>
+        <div class="header-b">${ad}<input class="keep" type="search"></div>
+      </header>
+      <header class="k-compact-header"><div class="header-b target">${ad}</div></header>
+      <ul>
+        <li class="recent-news-slot target">${banner}</li>
+        <li class="sticky-banner target">${banner}</li>
+        <li class="thematic-aside-slot target">${banner.replace('Баннер','<article>Промо</article>')}</li>
+        <li class="recent-news-slot">${banner}<a href="/doc/" class="keep">Статья</a></li>
+        <li class="sticky-banner keep">${banner.replace('data-adfox-area-id','data-section')}</li>
+      </ul>
+      <div class="doc-aside-banner-stack__item target">${banner}</div>
+      <div class="doc-inline-stretch target">${banner}</div>
+      <div class="doc-inline-video target">${banner}</div>
+      <div class="doc-inline-video">${banner}<video class="keep" controls></video></div>
+      <div class="doc-inline-stretch">${banner}<p class="keep">Текст статьи</p></div>
+      <div class="doc-main">
+        <div class="doc-center-banner-slot target"><div class="main-content"><section class="main-content-section"><div class="content">${banner}</div></section></div></div>
+        <div class="doc-center-banner-slot"><div class="main-content"><section class="main-content-section"><div class="content">${banner}</div></section><article class="keep">Материал</article></div></div>
+        <div class="doc-center-banner-slot keep">${banner.replace('data-adfox-area-id','data-section')}</div>
+      </div>
+      <footer class="k-footer__partners">
+        <a class="k-footer__partner-link target" href="/ad?erid=test">${logo}</a>
+        <a class="k-footer__partner-link keep" href="/info">${logo}</a>
+        <a class="k-footer__partner-link keep" href="/info?offerId=test">${logo}</a>
+      </footer>
+    </div>`,async(p,r)=>{
+      assert.equal(await p.locator('.target:visible').count(),0);
+      assert.equal(await p.locator('.keep:visible').count(),11);
+      assert.deepEqual(Object.values(r.unique).sort(),[1,2,3,6]);
+      assert.equal(r.lostControls,0);
+    });
+});
+test('Domclick keeps navigation and unmarked links under the new banner',async()=>{
+  const ad='<a class="TemplateBanner-link--demo" href="/promo?ref=demo&amp;erid=test">Реклама</a>';
+  const slot=content=>'<div class="TemplateBanner-templateBanner--demo">'+content+'</div>';
+  const nav='<nav><a href="/buy">Купить</a></nav>';
+  const form='<form><input type="search"></form>';
+  await fixture('domclick.ru',`<header>
+    ${slot(ad)}${nav}
+    ${slot(ad.replace('erid=', 'offerId='))}
+    ${slot(ad+nav)}${slot(ad+form)}${slot(ad+'<a href="/card/sale__flat__1">Объект</a>')}
+  </header>${slot(ad)}`,async(p,r)=>{
+    assert.equal(await p.locator('header > div').first().isVisible(),false);
+    assert.equal(await p.locator('header > div:visible').count(),4);
+    assert.equal(await p.locator('body > div:visible').count(),1);
+    assert.equal(await p.locator('header nav a:visible').count(),2);
+    assert.equal(await p.locator('header input:visible').count(),1);
+    assert.equal(r.lostControls,0);
+    assert.equal(r.overflow,0);
+    assert.equal(Object.values(r.unique).filter(Boolean).length,1);
+  });
+});
+test('Sports.ru keeps match scores, editorial cards, comments and mixed slots',async()=>{
+  const banner='<div class="ad-slot" data-banner-type="top"><div class="ad-root-view ad-root-view--visible"><a href="/promo">Баннер</a></div></div>';
+  const score='<span class="match-card-score keep">2 – 1</span>';
+  await fixture('sports.ru',`
+    <div class="post-layout__branding target">${banner}<div class="ad-slot"></div></div>
+    <div class="frame frame__right-first target">${banner}</div>
+    <div class="frame frame__right-rotate">${banner}<p class="keep">Текст</p></div>
+    <div class="post-layout__branding">${banner}<button class="keep">Действие</button></div>
+    <ad-slot class="target">${banner}</ad-slot>
+    <ad-slot class="target">${banner.replace('top','right-first')}</ad-slot>
+    <ad-slot>${banner}${score}</ad-slot>
+    <ad-slot>${banner.replace('Баннер',score)}</ad-slot>
+    <ad-slot class="keep">${banner.replace('ad-root-view--visible','pending')}</ad-slot>
+    <ad-slot class="keep">${banner.replace('data-banner-type','data-section')}</ad-slot>
+    <ad-slot>${banner}<nav class="keep"><a href="/matches">Матчи</a></nav></ad-slot>
+    <article class="material-list__item keep"><a class="material-list__title-link" href="/post">Новость</a>
+      <a class="comment-count keep" href="/comments/">Обсуждение</a></article>`,async(p,r)=>{
+      assert.equal(await p.locator('.target:visible').count(),0);
+      assert.equal(await p.locator('.keep:visible').count(),9);
+      assert.deepEqual(Object.values(r.unique),[4]);
+      assert.equal(r.lostControls,0);
+    });
+});
 test('Mail hides loaded banners and keeps search, news and mixed widgets',async()=>{
   const ad='<div class="mailru-visibility-check"><span>Реклама</span></div>';
   const side='<div class="tgbv-wrapper__trap">'+ad+'</div>';
@@ -480,7 +565,8 @@ const searchAd='<div class="banner-search-place-wrapper">'+adfox+'</div>';
 const special='<div class="special-container"><div class="feed-special-iframe-bridge"><iframe src="https://effect.habr.com/s/demo"></iframe></div></div>';
 const panels={
   'domclick.ru':[
-    `<header><div class="ToplineBanner-toplineBanner--v">
+    `<header><div class="tpln-v2-TemplateBanner-templateBanner--demo"><a class="tpln-v2-TemplateBanner-link--demo" href="/promo?erid=sample">Реклама</a></div>
+      <div class="ToplineBanner-toplineBanner--v">
       <a class="ToplineBanner-link--v">Розыгрыш</a><span class="ControlsForBanner-close--v">×</span>
       </div><nav><a href="#buy">Купить</a><div class="navItem-root--v navItem-withPromoWidget--v">
       <a aria-label="Ссылка на акцию" href="#gift">Приз</a></div></nav></header>

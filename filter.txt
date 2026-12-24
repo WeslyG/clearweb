@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.8.0
-! TimeUpdated: 2026-12-23T01:32:15Z
+! Version: 1.2.9.0
+! TimeUpdated: 2026-12-24T01:30:53Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -115,6 +115,15 @@ vc.ru##.header__main > .distribution.header__main-distribution:has(> a.distribut
 vc.ru##.sticky-stack-sidebar-section > div:has(> .sidebar-plus-ai-promo:only-child button.sidebar-plus-ai-promo__close):not(:has(.widget-item, input, nav, article, form))
 dtf.ru##.sticky-stack-sidebar-section > div:has(> :only-child button.banner-close):has(> .rotator.rotator--limitless, a[href*="//yandex.ru/adfox/"]):not(:has(.widget-item, a[href]:not([href*="//booster.osnova.io/a/"], [href*="//ads.vc.ru/cabinet"], [href*="//yandex.ru/adfox/"]), input, nav, article, form))
 !
+! Коммерсантъ. Баннеры, рекламная ссылка в шапке и маркированные логотипы партнёров.
+kommersant.ru##:is(.layout-root > :is(.superbranding, .top-banners):has(.adv_banner .bw-slot), .doc-main > .doc-center-banner-slot:has(.content > .adv_banner[data-adfox-area-id]:only-child .bw-slot)):not(:has(article, header, nav, input, form, a:not(.adv_banner *), p:not(.adv_banner *)))
+kommersant.ru##:is(.recent-news-slot, .sticky-banner, .thematic-aside-slot, .doc-aside-banner-stack__item, .doc-inline-video, .doc-inline-stretch):has(> .adv_banner[data-adfox-area-id]:only-child .bw-slot):not(:has(input, form, nav, a:not(.adv_banner *)))
+kommersant.ru##:is(.k-header, .k-compact-header) .header-b:has(> a[aria-label="Реклама"]:only-child)
+kommersant.ru##.k-footer__partners > a.k-footer__partner-link:is([href*="?erid=" i], [href*="&erid=" i]):has(> img.k-footer__partner-logo)
+!
+! Спортс. Загруженные рекламные блоки отдельно от счёта и материалов.
+sports.ru##:is(ad-slot, .post-layout__branding, .frame[class*="frame__right-"]):has(> .ad-slot[data-banner-type] .ad-root-view--visible):not(:has(> :not(.ad-slot), nav, article, input, form, .match-card-score, a:not(.ad-root-view *)))
+!
 ! РБК. Маркированные вставки в шапке и боковой ленте.
 rbc.ru##.wrapper-top-line-branding:has(.branding-block > a.branding-block-link:is([href*="?erid=" i], [href*="&erid=" i]):only-child):not(:has(nav, button, a[href]:not(.branding-block-link)))
 rbc.ru##aside.aside :is(a[class*="styles_timer-side__"]:is([href*="?erid=" i], [href*="&erid=" i]), [class*="style_promo-aside__"]:has(a.ui-button:is([href*="?erid=" i], [href*="&erid=" i]))):not(:has(article, nav, input, a[href]:not(.ui-button)))
@@ -125,6 +134,7 @@ rbc.ru##.central-publisher-item:has(> .video-showcase:only-child a.video-showcas
 !
 ! Домклик. Верхняя полоса, акция в шапке и карусель только с рекламными ссылками.
 domclick.ru##header [class*="ToplineBanner-toplineBanner--"]:has(a[class*="ToplineBanner-link--"]):has([class*="ControlsForBanner-close--"]):not(:has(form, nav, input))
+domclick.ru##header > [class*="TemplateBanner-templateBanner--"]:has(a[class*="TemplateBanner-link--"]:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(nav, form, input, a:not([class*="TemplateBanner-link--"])))
 domclick.ru##header :is([class*="navItem-root--"][class*="navItem-withPromoWidget--"], [class*="header-wrapper--"] > [class*="PromoWidgetWrapper-root--"]):has(a[aria-label^="Ссылка на акцию"]):not(:has(a:not([aria-label^="Ссылка на акцию"]), form, input))
 domclick.ru##section:has(> .swiper > .swiper-wrapper > .swiper-slide a:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(a[href]:not([href*="?erid=" i], [href*="&erid=" i], [href*="/rozygrysh-"]), form, input, article, h2, [data-testid="card"]))
 !
