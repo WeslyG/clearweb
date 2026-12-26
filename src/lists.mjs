@@ -46,6 +46,14 @@ const rutubeStyles=new Map([
 
 const kinopoiskOverlay='body:has(> .ReactModalPortal > .ReactModal__Overlay:only-child > .ReactModal__Content[aria-label="Коммуникация"][role="dialog"][aria-modal="true"] [class*="styles_hoverButtonAd__"] button[aria-label="Правовая информация"]):has(.ReactModal__Content button[aria-label="Закрыть коммуникацию"]):not(:has(dialog[open], [aria-modal="true"]:not(.ReactModal__Content), .ReactModalPortal :is(input, form, video), .ReactModalPortal ~ .ReactModalPortal .ReactModal__Content))';
 
+// Only adjust the Gismeteo ad lock and the grids with known weather and media slots.
+const gismeteoStyles=new Map([
+  ['body[style*="overflow: hidden"]:has(> section > .extender[data-stat-type="media"] > #fullscreen):has(> div[class^="csr-uniq"] > div[id^="fa"][class^="csr-uniq"]:only-child > div:empty:not([class]):only-child):not(:has(dialog[open], [aria-modal="true"], [role="dialog"]:not([hidden]), > div[class^="csr-uniq"] :is(a, button, input, form, video)))','overflow-y: auto !important;'],
+  ['main.content .section-two-columns > .extender[data-stat-type="media"]:has(> #media-bottom):first-child:not(:has(article, .feed-item, .widget, .maps, nav, form, video[controls])) + .maps:last-child','grid-column: 1 / -1 !important;'],
+  ['body.page-columns-3:is(.page-index, .page-10-days) > main.content.wrap:has(> .content-column:first-child .section-two-columns > .extender[data-stat-type="media"] > #media-bottom):has(> .content-column:nth-child(2) > .section-media > .extender[data-stat-type="media"] > #media-right)','display: flex !important; justify-content: center !important;'],
+  ['body.page-columns-3:is(.page-index, .page-10-days) > main.content.wrap:has(> .content-column:first-child .section-two-columns > .extender[data-stat-type="media"] > #media-bottom):has(> .content-column:nth-child(2) > .section-media > .extender[data-stat-type="media"] > #media-right) > .content-column','max-width: 320px !important; min-width: min-content !important;'],
+]);
+
 // E1 corrections apply only to the cookie notice, ad overlay and affected news rows.
 const e1Styles=new Map([
   ['.notify-messages-popups:has(p > a[href="/cookie-policy/"]):has(button:only-child):not(:has(form, input, [role="dialog"], a[href]:not([href="/cookie-policy/"])))','position: static !important;'],
@@ -153,7 +161,9 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
         rutubeStyles.has(selector) && rutubeStyles.get(selector)===style;
       const kinopoiskFix=targets.length===1 && targets[0]==='kinopoisk.ru' &&
         selector===kinopoiskOverlay && style==='overflow-y: auto !important;';
-      if (!kinopoiskFix && !rutubeFix && !marketFix && !diskFix && !avitoFix && !habrFix && !e1Fix && !pikabuFix) fail('Review new CSS declarations before enabling them');
+      const gismeteoFix=targets.length===1 && targets[0]==='gismeteo.ru' &&
+        gismeteoStyles.has(selector) && gismeteoStyles.get(selector)===style;
+      if (!gismeteoFix && !kinopoiskFix && !rutubeFix && !marketFix && !diskFix && !avitoFix && !habrFix && !e1Fix && !pikabuFix) fail('Review new CSS declarations before enabling them');
     }
     for (const domain of targets) {
       const key = domain + '\n' + selector;

@@ -39,6 +39,107 @@ test('OK hides a loaded anonymous promotion without touching login or search',as
   });
 });
 
+const weatherSlot=id=>`<div class="extender" data-stat-type="media" data-adv-shown><div id="${id}"><div>Баннер</div></div></div>`;
+const weatherOverlay='<div class="csr-uniq-demo"><div id="fa-demo" class="csr-uniq-unit"><div></div></div></div>';
+const weatherTrigger='<section><div class="extender" data-stat-type="media"><div id="fullscreen"></div></div></section>';
+test('Gismeteo declarations cannot escape their site or apply to arbitrary elements',()=>{
+  const raw=readFileSync('filter.txt','utf8');
+  for (const {selector,style} of rulesForHost(rules,'gismeteo.ru').filter(r=>r.style)) {
+    const line='gismeteo.ru#$#'+selector+' { '+style+' }';
+    for (const bad of [line.replace(selector,'main.content'),line.replace(style,'width: 10px !important;'),
+      'avito.ru,'+line]) {
+      assert.throws(()=>load(raw.replace(line,()=>bad)),/Review new CSS/);
+    }
+  }
+});
+
+test('Gismeteo keeps forecasts, maps and partner links with and without other filters',async()=>{
+  await fixture('gismeteo.ru',`<style>
+    main.content{display:grid;grid-template-columns:660px 320px 320px;gap:20px}
+    .section-two-columns{display:grid;grid-template-columns:260px 380px;gap:20px}
+    .widget{width:660px}.maps{grid-column:2}.feed-item{display:block;width:320px}
+    @media(max-width:1350px){main.content{grid-template-columns:660px 320px}.content-column:last-child{display:none}}
+    </style><body class="page-columns-3 page-index">
+    <section class="top-media-extender">${weatherSlot('media-top')}</section>
+    <header><input class="js-input"><a class="nav-link" href="https://gismeteo.ru/weather-example-123/10-days/">10 дней</a></header>
+    <main class="content wrap">
+      <div class="content-column">
+        <div class="widget current-weather"><div class="widget-row">Температура</div></div>
+        <section class="section-media">${weatherSlot('media-middle')}</section>
+        <section class="section-two-columns">${weatherSlot('media-bottom')}<section class="maps"><a href="#map">Осадки</a></section></section>
+      </div>
+      <div class="content-column"><section class="section-media">${weatherSlot('media-right')}</section>
+        <section class="section-rss"><a class="feed-item" href="/story?erid=example">Партнёрский материал</a></section></div>
+      <div class="content-column"><section class="section-rss"><a class="feed-item" href="/news">Новости</a></section></div>
+    </main>`,async(p,r,s)=>{
+    assert.equal(r.status,'ok');
+    assert.ok(r.signalsBefore>=4);
+    assert.equal(r.signalsAfter,0);
+    assert.equal(r.lostControls,0);
+    assert.equal(r.lostPreserved,0);
+    assert.ok((await nextPage(p,s)).endsWith('/10-days/'));
+    assert.equal(await p.locator('header a.nav-link').isVisible(),true);
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      assert.equal(await p.locator('.extender:visible').count(),0);
+      assert.equal(await p.locator('a.feed-item:visible').count(),width===1500?2:1);
+      const sizes=()=>p.evaluate(()=>{
+        const rect=s=>document.querySelector(s).getBoundingClientRect();
+        const main=rect('main'), map=rect('.maps'), forecast=rect('.widget');
+        return [forecast.width,map.width,map.x===forecast.x,document.documentElement.scrollWidth-innerWidth,
+          Math.abs(main.x+main.width/2-forecast.x-forecast.width/2)];
+      });
+      assert.deepEqual((await sizes()).slice(0,4),[660,660,true,0]);
+      const other=await p.addStyleTag({content:'.extender,.section-rss{display:none!important}'});
+      const [forecast,map,aligned,overflow,offset]=await sizes();
+      assert.deepEqual([forecast,map,aligned,overflow],[660,660,true,0]);
+      assert.ok(offset<=20);
+      await p.locator('header input').click({trial:true});
+      await p.getByText('Осадки').click({trial:true});
+      await other.evaluate(n=>n.remove());
+    }
+    await p.locator('#media-bottom').evaluate(n=>n.insertAdjacentHTML('beforeend','<article>Прогноз на завтра</article>'));
+    assert.equal(await p.getByText('Прогноз на завтра').isVisible(),true);
+    assert.equal(await p.locator('.maps').evaluate(n=>n.offsetWidth),380);
+    await p.locator('#media-middle').evaluate(n=>n.insertAdjacentHTML('beforeend','<a class="feed-item" href="/story">Материал</a>'));
+    assert.equal(await p.getByText('Материал',{exact:true}).isVisible(),true);
+  });
+});
+
+test('Gismeteo releases the fullscreen ad lock only for the identified overlay',async()=>{
+  await fixture('gismeteo.ru',`<style>.csr-uniq-demo{position:fixed;inset:0}.csr-uniq-unit{height:100%}</style>
+    <body style="overflow: hidden"><main><div class="widget widget-weather-parameters">Прогноз</div></main>
+    ${weatherTrigger}${weatherOverlay}`,async(p,r)=>{
+    const popup=p.locator('body > .csr-uniq-demo');
+    const overflow=()=>p.evaluate(()=>getComputedStyle(document.body).overflowY);
+    assert.equal(r.status,'ok');
+    assert.equal(r.signalsBefore,1);
+    assert.equal(r.signalsAfter,0);
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      assert.equal(await popup.isVisible(),false);
+      assert.equal(await overflow(),'auto');
+      await p.mouse.wheel(0,580);
+      await p.waitForFunction(()=>scrollY>0);
+      await p.mouse.wheel(0,-900);
+      await p.waitForFunction(()=>scrollY===0);
+      await p.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<dialog open>Выбор города</dialog>'));
+      assert.equal(await overflow(),'hidden');
+      await p.locator('dialog').evaluate(n=>n.remove());
+      await popup.evaluate(n=>n.remove());
+      assert.equal(await overflow(),'hidden');
+      await p.evaluate(html=>document.body.insertAdjacentHTML('beforeend',html),weatherOverlay);
+    }
+    await popup.evaluate(n=>n.insertAdjacentHTML('beforeend','<form><input></form>'));
+    assert.equal(await popup.isVisible(),true);
+    assert.equal(await overflow(),'hidden');
+    await popup.locator('form').evaluate(n=>n.remove());
+    await p.locator('#fullscreen').evaluate(n=>n.remove());
+    assert.equal(await popup.isVisible(),true);
+    assert.equal(await overflow(),'hidden');
+  });
+});
+
 test('RIA protects sponsored stories and footer links, including after loading the next article',async()=>{
   const ad='<div class="banner m-active"><div class="banner__content"><a href="/ad?erid=test">Реклама</a></div><div class="banner__hidden"><a class="banner__hidden-button">Закрыть</a></div></div>';
   await fixture('ria.ru',`<aside>${ad}<div class="layout-article__right-column-block">${ad}</div></aside>
