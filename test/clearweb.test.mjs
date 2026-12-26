@@ -847,6 +847,78 @@ test('Avito business sidebar frees the full row, preserving both category rows a
     assert.equal(await grid.evaluate(g=>getComputedStyle(g).display),'flex');
   });
 });
+test('RBC article sidebar hides individual ads but keeps mixed blocks and editorial frames',async()=>{
+  const frame='<iframe scrolling="no" marginwidth="0" marginheight="0" frameborder="0"></iframe>';
+  const link='<a class="banners__tgb__link" href="/offer?a=1&amp;erid=sample">Промо</a>';
+  const slot=html=>'<div class="fox-tail with-preloader">'+html+'</div>';
+  await fixture('rbc.ru',`<article><h1>Заголовок</h1><p>Текст</p></article>
+    <aside class="bside"><div class="sticky-wrapper"><div class="sticky-element">
+      ${slot(frame)}${slot(link)}
+      ${slot(frame.replace('<iframe','<iframe src="about:blank"'))}
+      ${slot(link.replace('erid=', 'offer='))}
+      ${slot(frame+'<a href="/news/item">Новость</a>')}
+      ${slot(link+'<video controls></video>')}
+    </div></div></aside>`,async(p,r)=>{
+    assert.equal(await p.locator('.fox-tail:visible').count(),4);
+    assert.equal(await p.locator('.fox-tail:visible iframe[src], .fox-tail:visible video, a[href="/news/item"]:visible').count(),3);
+    assert.equal(await p.locator('article p:visible').count(),1);
+    assert.equal(r.lostControls,0);
+    assert.equal(Object.values(r.unique).at(-1),2);
+  });
+});
+test('RBC hides the timed fullscreen ad, leaving player frames and dialogs accessible',async()=>{
+  const timer='<div><svg><circle stroke-dasharray="10" stroke-dashoffset="2"></circle></svg></div>';
+  const frame='<div><div><div><iframe scrolling="no" marginwidth="0" marginheight="0" frameborder="0"></iframe></div></div></div>';
+  const wrap=content=>'<div><div class="contain">'+content+'</div></div>';
+  await fixture('rbc.ru',`
+    ${wrap(timer+frame)}${wrap(frame)}
+    ${wrap(timer+frame.replace('<iframe','<iframe src="about:blank"'))}
+    ${wrap(timer+'<div role="dialog">Диалог</div>'+frame)}
+    ${wrap(timer+'<form><input></form>'+frame)}
+    ${wrap(timer+'<video controls></video>'+frame)}`,async(p,r)=>{
+      assert.equal(await p.locator('.contain').first().isVisible(),false);
+      assert.equal(await p.locator('.contain:visible').count(),5);
+      assert.equal(await p.locator('.contain iframe:visible').count(),5);
+      assert.equal(await p.locator('[role="dialog"]').isVisible(),true);
+      assert.deepEqual(Object.values(r.unique),[0,0,0,0,0,1,0]);
+      assert.equal(r.lostControls,0);
+    });
+});
+test('RBC inline promo hides only the marked card in the article body',async()=>{
+  const copy='<div class="with-button-promo-card-summary"><p>Анонс</p></div><div class="with-button-promo-card-descriptor"><p>Реклама курса</p></div>';
+  const card='<div class="with-button-promo-card">'+copy+'<div class="with-button-promo-card-action"><a class="with-button-promo-card-button" href="/news/demo?erid=sample">Промо</a></div></div>';
+  await fixture('rbc.ru',`<article class="article-feature-item"><div class="m-gutter-b">
+    <p>Начало</p><div>${card}</div><p>Продолжение</p>
+    <div>${card.replace('?erid=', '?offerId=')}</div>
+    <div>${card}<p>Дополнение</p></div>
+  </div></article>`,async(p,r)=>{
+    assert.equal(await p.locator('.with-button-promo-card:visible').count(),2);
+    assert.equal(await p.locator('article p:not(.with-button-promo-card p):visible').count(),3);
+    assert.equal(r.lostControls,0);
+    assert.equal(Object.values(r.unique)[4],1);
+  });
+});
+test('RBC hides a standalone marked promo card and keeps news and mixed placements',async()=>{
+  const link='<a class="with-button-promo-card-button" href="/news/demo?erid=sample">Подробнее</a>';
+  const card=(action,extra='')=>`<div class="central-publisher-item"><div><div class="with-button-promo-card">
+    <div class="with-button-promo-card-action">${action}</div>${extra}</div></div></div>`;
+  await fixture('rbc.ru',`<main>
+    ${card(link)}
+    ${card(link.replace('?erid=', '?offerId='))}
+    ${card(link,'<a href="/news/story">Новость</a>')}
+    ${card(link,link.replace('?erid=', '?ref='))}
+    ${card(link,'<video controls></video>')}
+    ${card(link,'<article>Материал</article>')}
+    <a href="/news/other?erid=sample">Ещё материал</a>
+  </main>`,async(p,r)=>{
+    assert.equal(await p.locator('.central-publisher-item').first().isVisible(),false);
+    assert.equal(await p.locator('.central-publisher-item:visible').count(),5);
+    assert.equal(await p.locator('main a:visible').count(),8);
+    assert.equal(await p.locator('main video:visible, main article:visible').count(),2);
+    assert.equal(r.lostControls,0);
+    assert.deepEqual(Object.values(r.unique),[0,0,0,0,1,0,0]);
+  });
+});
 test('RBC removes labelled placements and late commercial sliders, keeping the player and news',async()=>{
   const slot='<div class="fox-tail with-preloader">Баннер</div>';
   const video='<div class="video-showcase"><a class="video-showcase-card" href="/offer?erid=a">Акция</a></div>';
@@ -865,7 +937,7 @@ test('RBC removes labelled placements and late commercial sliders, keeping the p
   await fixture('rbc.ru',html,async(p,r)=>{
     assert.equal(r.status,'ok');
     assert.equal(r.lostControls,0);
-    assert.deepEqual(Object.values(r.unique).sort(),[1,2,2,3]);
+    assert.deepEqual(Object.values(r.unique).sort(),[0,0,0,1,2,2,3]);
     assert.equal(await p.locator('.keep:visible').count(),4);
     assert.equal(await p.locator('iframe').isVisible(),true);
     await p.locator('main').evaluate((main,markup)=>main.insertAdjacentHTML('beforeend',markup),'<div class="central-publisher-item">'+slider+'</div>');

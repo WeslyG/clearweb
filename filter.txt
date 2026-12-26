@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.9.0
-! TimeUpdated: 2026-12-24T01:30:53Z
+! Version: 1.2.10.0
+! TimeUpdated: 2026-12-26T09:54:05Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -124,13 +124,16 @@ kommersant.ru##.k-footer__partners > a.k-footer__partner-link:is([href*="?erid="
 ! Спортс. Загруженные рекламные блоки отдельно от счёта и материалов.
 sports.ru##:is(ad-slot, .post-layout__branding, .frame[class*="frame__right-"]):has(> .ad-slot[data-banner-type] .ad-root-view--visible):not(:has(> :not(.ad-slot), nav, article, input, form, .match-card-score, a:not(.ad-root-view *)))
 !
-! РБК. Маркированные вставки в шапке и боковой ленте.
+! РБК. Баннеры, рекламные карточки и полноэкранная вставка с таймером.
 rbc.ru##.wrapper-top-line-branding:has(.branding-block > a.branding-block-link:is([href*="?erid=" i], [href*="&erid=" i]):only-child):not(:has(nav, button, a[href]:not(.branding-block-link)))
 rbc.ru##aside.aside :is(a[class*="styles_timer-side__"]:is([href*="?erid=" i], [href*="&erid=" i]), [class*="style_promo-aside__"]:has(a.ui-button:is([href*="?erid=" i], [href*="&erid=" i]))):not(:has(article, nav, input, a[href]:not(.ui-button)))
 ! Рекламные слоты над лентой и в колонках. Видеоплеер в центре остаётся.
 rbc.ru##:is(.page > .fox-tail.with-preloader, aside.aside .fox-tail.with-preloader, aside.bside .sticky-container > [class*="BsideBannerMainPage_right-"]:has(.fox-tail.with-preloader)):not(:has(article, nav, video, input))
 ! Карусели только с рекламными ссылками. Смешанные подборки остаются целиком.
 rbc.ru##.central-publisher-item:has(> .video-showcase:only-child a.video-showcase-card:is([href*="?erid=" i], [href*="&erid=" i]), > .content-cards:only-child .commercial-slider a.content-card-action:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(a[href]:not(:is([href*="?erid=" i], [href*="&erid=" i])), nav, input, h1))
+rbc.ru##:is(main .central-publisher-item:has(> div:only-child > .with-button-promo-card:only-child), article.article-feature-item .m-gutter-b > div > .with-button-promo-card:only-child):has(.with-button-promo-card-action > a.with-button-promo-card-button:is([href*="?erid=" i], [href*="&erid=" i]):only-child):not(:has(article, video, iframe, nav, :enabled, a[href]:not(.with-button-promo-card-button:is([href*="?erid=" i], [href*="&erid=" i]))))
+rbc.ru##body > div > .contain:only-child:has(> div:first-child svg > circle[stroke-dasharray][stroke-dashoffset]):has(> div:last-child > div > div > iframe[scrolling="no"][marginwidth][marginheight][frameborder]:only-child:not([src])):not(:has(nav, article, form, a, input, video, [role="dialog"]))
+rbc.ru##aside.bside .sticky-wrapper > .sticky-element > .fox-tail.with-preloader:has(iframe[scrolling="no"][marginwidth][marginheight][frameborder]:not([src]), a.banners__tgb__link:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(article, nav, video, input, iframe[src], a[href]:not(.banners__tgb__link:is([href*="?erid=" i], [href*="&erid=" i]))))
 !
 ! Домклик. Верхняя полоса, акция в шапке и карусель только с рекламными ссылками.
 domclick.ru##header [class*="ToplineBanner-toplineBanner--"]:has(a[class*="ToplineBanner-link--"]):has([class*="ControlsForBanner-close--"]):not(:has(form, nav, input))
