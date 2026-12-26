@@ -91,13 +91,18 @@ async function run(site,viewport,rows,signal) {
         }
         if (site.follow?.from===i) detail=await nextPage(page,site);
         // The decorative background behind OK's form is clipped, not a list.
-        const documentOnly=checkFeed || site.domain==='ok.ru';
+        const dns=site.domain==='dns-shop.ru';
+        const documentOnly=checkFeed || site.domain==='ok.ru' || dns;
+        // The product gallery consumes wheel input. Use the page gutter in both directions.
+        const wheelX=dns && key.page==='detail' ? Math.floor(viewport.width/30) : undefined;
         let scroll;
-        if (daily || checkFeed) scroll=await scrollWithRules(page,active,1650,1100,documentOnly);
+        if (daily || checkFeed || dns) scroll=await scrollWithRules(page,active,1650,1100,documentOnly,wheelX);
         else {
           await page.mouse.wheel(0,1650);
           await page.waitForTimeout(1600);
         }
+        // DNS initially serves an empty carousel. Only its populated state can prove a clean feed.
+        if (dns && i===0) await page.locator('.homepage__stories .story-card').first().waitFor({state:'visible',timeout:5000});
         const b=validDestination(site,page.url())
           ? withScroll(await compare(page,site,rulesForHost(rules,new URL(page.url()).hostname)),scroll)
           : {status:'unavailable'};
@@ -118,7 +123,7 @@ async function run(site,viewport,rows,signal) {
           if (page.url()!==visitUrl) b.status='unavailable';
         }
         if (daily && site.roundTrip && !checkFeed && b.hits && scroll==='moved') {
-          b.returnScroll=await scrollWithRules(page,active,-1650,800,documentOnly);
+          b.returnScroll=await scrollWithRules(page,active,-1650,800,documentOnly,wheelX);
           if (b.returnScroll==='blocked') b.status='regression';
           if (b.returnScroll!=='moved' && b.status==='ok') b.status='review';
           if (!validDestination(site,page.url())) b.status='unavailable';

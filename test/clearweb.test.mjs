@@ -39,6 +39,111 @@ test('OK hides a loaded anonymous promotion without touching login or search',as
   });
 });
 
+test('DNS removes only standalone promotions and keeps both carousels usable after a tab change',async()=>{
+  const tile=(path,kind='features-block__item')=>`<div class="${kind}"><div class="feature-item"><a class="feature-item__link" href="/${path}/">${path}</a></div></div>`;
+  const banner='<div class="banner"><a href="/bnr/example/"><img alt="Акция"></a></div>';
+  const stories=Array.from({length:30},(_,i)=>`<div class="story-card"><a href="/review/${i}?erid=example">Обзор ${i}</a><span>Реклама</span></div>`).join('');
+  await fixture('dns-shop.ru',`<style>
+    .row{display:flex;overflow:auto;max-width:1081px;gap:16px}
+    .row>*{flex:0 0 183px;height:206px}.stories__content>*{flex-basis:186px;height:220px}
+    .stories__content .banner{flex-basis:372px}.row a{display:block}
+    @media(max-width:1200px){.row{max-width:661px}}
+    </style><nav><a href="/short/">Видео</a><a href="/actions/">Акции</a></nav>
+    <div class="homepage__top-block row">${tile('short','shorts-block')}${tile('actions')}
+      ${['configurator','gifts','rating','orders','help','shops','delivery','service'].map(k=>tile(k)).join('')}
+    </div>
+    <section class="homepage__stories"><button class="stories__tab">Обзоры</button><button class="stories__tab">Все</button>
+      <div class="stories__content row">${banner}${stories}<div class="stories__last-block"><a href="/news/">Новости</a><a href="/all/">Все материалы</a></div></div>
+    </section>`,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.deepEqual([r.signalsBefore,r.signalsAfter,r.lostControls,r.lostPreserved,r.overflow],[3,0,0,0,0]);
+    assert.deepEqual(Object.values(r.unique).sort(),[0,1,2]);
+    assert.equal(await p.locator('nav a:visible').count(),2);
+    assert.equal(await p.locator('.feature-item__link:visible').count(),8);
+    const feed=p.locator('.stories__content');
+    await p.evaluate(()=>{
+      const [reviews,all]=document.querySelectorAll('.stories__tab');
+      const feed=document.querySelector('.stories__content');
+      const saved=feed.cloneNode(true);
+      reviews.onclick=()=>feed.replaceChildren(...[...saved.querySelectorAll('.story-card')].slice(0,10).map(n=>n.cloneNode(true)));
+      all.onclick=()=>requestAnimationFrame(()=>feed.replaceChildren(...saved.cloneNode(true).children));
+    });
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      await p.getByRole('button',{name:'Обзоры'}).click();
+      assert.equal(await feed.locator('.story-card:visible').count(),10);
+      await p.getByRole('button',{name:'Все'}).click();
+      await feed.locator('.banner').waitFor({state:'attached',timeout:1500});
+      assert.equal(await feed.locator('.banner').isVisible(),false);
+      assert.equal(await feed.locator('a:visible').count(),32);
+      assert.equal(await feed.locator('span:visible').count(),30);
+      for (const row of await p.locator('.row').all()) {
+        assert.ok(await row.evaluate(el=>{
+          el.scrollLeft=0;
+          const first=[...el.children].find(n=>n.offsetWidth);
+          const aligned=first.getBoundingClientRect().left===el.getBoundingClientRect().left;
+          el.scrollLeft=el.scrollWidth;
+          return aligned && el.scrollLeft>0 && el.lastElementChild.getBoundingClientRect().right<=el.getBoundingClientRect().right+1;
+        }));
+      }
+      await feed.getByText('Все материалы').click({trial:true});
+    }
+  });
+});
+
+test('DNS catalog keeps filters, all products and prices, and follows only a public product',async()=>{
+  const detail='https://www.dns-shop.ru/product/0123456789abcdef/example/';
+  const cards=Array.from({length:24},(_,i)=>`<div><a class="catalog-product__name" href="${detail}?ref=demo">Товар ${i}</a>
+    <span class="product-buy__price">100 ₽</span><button class="buy-btn">Купить</button></div>`).join('');
+  await fixture('dns-shop.ru',`<style>main{display:flex;gap:12px}.products-page__left-block{width:280px}
+    .products-page__short-banner{display:block;height:64px;margin-bottom:10px}label{display:block}
+    @media(max-width:1200px){.products-page__left-block{width:234px}}</style>
+    <input type="search"><main><div class="products-page__left-block">
+      <a href="/short/" class="products-page__short-banner">Видео</a><label><input type="checkbox">В наличии</label>
+      <a class="category-stories__item" href="/review?erid=example">Статья</a></div>
+      <section><a class="catalog-product__name" href="https://example.org/product/0123456789abcdef/other/">Справка</a>${cards}</section></main>`,async(p,r,s)=>{
+    assert.equal(r.status,'ok');
+    assert.deepEqual([r.signalsBefore,r.signalsAfter,r.lostControls,r.lostPreserved],[1,0,0,0]);
+    assert.equal(await nextPage(p,s),detail);
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      assert.equal(await p.locator('.products-page__short-banner').isVisible(),false);
+      assert.equal((await p.locator('label').boundingBox()).y,(await p.locator('section').boundingBox()).y);
+      assert.equal(await p.locator('.buy-btn:visible').count(),24);
+      assert.equal(await p.locator('.product-buy__price:visible').count(),24);
+      await p.getByRole('searchbox').fill('ноутбук');
+      await p.getByRole('checkbox').check();
+      await p.getByRole('checkbox').uncheck();
+      await p.locator('.buy-btn').first().click({trial:true});
+    }
+  });
+});
+
+test('DNS preserves reviews, warranty and mixed cards, and the audit scrolls outside the gallery',async()=>{
+  await fixture('dns-shop.ru',`<div class="product-card-top__title">Ноутбук</div><div class="product-warranty">Гарантия</div>
+    <div class="homepage__stories"><div class="stories__content">
+      <div class="banner"><a href="/bnr/demo/"><img alt="Выбор"></a><button>Отзывы</button></div>
+      <div class="banner"><article><a href="/bnr/example/">Обзор</a><span>Реклама</span></article></div>
+    </div></div><div class="homepage__top-block"><div class="shorts-block"><div class="feature-item"><a class="feature-item__link" href="/short/"><video controls></video></a></div></div></div>
+    <div class="products-page__left-block"><a href="/help/" class="products-page__short-banner">Помощь</a></div>
+    <div id="gallery" style="position:fixed;left:15%;top:40%;width:60%;height:25%"></div>`,async(p,r)=>{
+    assert.equal(r.status,'review');
+    assert.ok(r.signalsAfter>0);
+    assert.ok(Object.values(r.hits).every(n=>n===0));
+    assert.equal(r.lostControls,0);
+    assert.equal(await p.locator('.banner:visible').count(),2);
+    assert.equal(await p.locator('.product-warranty').isVisible(),true);
+    await p.locator('#gallery').evaluate(el=>el.addEventListener('wheel',e=>e.preventDefault(),{passive:false}));
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      for (const delta of [1650,-1650]) {
+        assert.equal(await scrollWithRules(p,rulesForHost(rules,'dns-shop.ru'),delta,0,true,Math.floor(width/30)),'moved');
+      }
+      assert.equal(await p.evaluate(()=>scrollY),0);
+    }
+  });
+});
+
 const weatherSlot=id=>`<div class="extender" data-stat-type="media" data-adv-shown><div id="${id}"><div>Баннер</div></div></div>`;
 const weatherOverlay='<div class="csr-uniq-demo"><div id="fa-demo" class="csr-uniq-unit"><div></div></div></div>';
 const weatherTrigger='<section><div class="extender" data-stat-type="media"><div id="fullscreen"></div></div></section>';

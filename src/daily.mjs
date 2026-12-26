@@ -1,7 +1,7 @@
 // Measure actual wheel input. A nested list can scroll while the window stays put.
-async function wheel(page,delta,settleMs=0,documentOnly=false) {
+async function wheel(page,delta,settleMs,documentOnly,wheelX) {
   const {width,height}=page.viewportSize();
-  const x=Math.floor(width/2), y=Math.floor(height/2);
+  const x=wheelX ?? Math.floor(width/2), y=Math.floor(height/2);
   await page.mouse.move(x,y);
   const probe=await page.evaluateHandle(({x,y,down,documentOnly})=>{
     const elements=new Set([document.scrollingElement||document.documentElement]);
@@ -24,19 +24,20 @@ async function wheel(page,delta,settleMs=0,documentOnly=false) {
   } finally { await probe.dispose() }
 }
 
-export async function scrollWithRules(page,rules,delta,settleMs=1100,documentOnly=false) {
+export async function scrollWithRules(page,rules,delta,settleMs=1100,documentOnly=false,wheelX) {
   const content=rules.filter(r=>r.css).map(r=>r.css).join('\n');
   const style=content ? await page.addStyleTag({content}) : null;
+  const move=ms=>wheel(page,delta,ms,documentOnly,wheelX);
   let result;
   try {
-    result=await wheel(page,delta,settleMs,documentOnly);
+    result=await move(settleMs);
     // Wait for late movement and retry with CSS still active before blaming it.
-    if (!result.moved && result.room && style) result=await wheel(page,delta,0,documentOnly);
+    if (!result.moved && result.room && style) result=await move(0);
   } finally { if (style) await style.evaluate(el=>el.remove()) }
   if (result.moved) return 'moved';
   if (!result.room) return 'edge';
   // A pre-existing dialog or a map can consume the wheel. Compare without our CSS.
-  if (style && (await wheel(page,delta,0,documentOnly)).moved) return 'blocked';
+  if (style && (await move(0)).moved) return 'blocked';
   return 'uncertain';
 }
 
