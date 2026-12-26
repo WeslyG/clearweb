@@ -162,9 +162,10 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
     }
     const id = createHash('sha256').update(line).digest('hex').slice(0,12);
     const rule = {domains:targets,selector,style,id,line:i+1};
-    // Signed-in orders share the Market hosts with the public catalogue.
+    // Shared home and order widgets still require a separate signed-in order check.
     if (!trusted && !style && selector.includes('[data-zone-name="insuranceWidget"]') &&
-        /^\[data-auto="(?:order-group|orders|order-item)"\]/.test(selector) &&
+        (/^\[data-auto="(?:order-group|orders|order-item)"\]/.test(selector) ||
+          selector.startsWith(':is([data-auto="orders"], [data-apiary-widget-name="@light/IndexPageLight"]) [data-zone-name="widgetsCarouselBlock"]')) &&
         targets.every(d=>sites.find(s=>s.domain===d)?.manualChecks?.includes('orders')))
       rule.manualCheck='orders';
     if (badge) {

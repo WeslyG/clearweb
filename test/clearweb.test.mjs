@@ -459,6 +459,28 @@ test('Pikabu keeps login and sidebar links usable while the one-tap prompt is vi
       assert.equal(await top(),'12px');
     });
 });
+test('Pikabu handles late games and coupons without losing navigation or paid stories',async()=>{
+  const sidebar=`<div class="sidebar-block"><div class="sidebar-block__content">${pikabuGame}</div></div>
+    <div class="sidebar-footer"><div class="sidebar-block-links__col">
+      <a href="https://promokod.pikabu.ru/demo">Купон</a><a href="/rules">Правила</a></div></div>`;
+  await fixture('pikabu.ru',`<aside class="sidebar__inner"></aside>
+    <div class="stories-feed__container">${pikabuCard(pikabuLabel)}</div>`,async p=>{
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      await p.mouse.wheel(0,480);
+      await p.waitForFunction(()=>scrollY>0);
+      await p.locator('.sidebar__inner').evaluate((n,html)=>n.innerHTML=html,sidebar);
+      await p.locator('.stories-feed__container').evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),
+        `<div data-v-app>${pikabuCoupons}</div>`);
+      await p.mouse.wheel(0,-800);
+      await p.waitForFunction(()=>scrollY===0);
+      assert.equal(await p.locator('.sidebar-block:visible, .sidebar-footer a[href^="https:"]:visible, [data-v-app]:visible').count(),0);
+      assert.equal(await p.locator('.story__title:visible,.story__sponsor:visible').count(),2);
+      await p.locator('.sidebar-footer a[href="/rules"]').click({trial:true});
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+    }
+  });
+});
 test('Pikabu preserves other topics, mixed blocks, footer links and cookie choices',async()=>{
   const coupon='<a href="https://promokod.pikabu.ru/shops/demo">Скидка</a>';
   await fixture('pikabu.ru',`
@@ -716,8 +738,9 @@ const offerMarkup=`<div data-zone-name="insuranceWidget"><div data-auto="AddonsV
 </div></div></div>`;
 const addInsurance=(offer=offerMarkup)=>`<div data-auto="AddonsBlockView" data-zone-name="addonsBlock">
   <div>${offer}<div><div></div></div></div></div>`;
+const serviceItem=(offer=offerMarkup)=>`<li><div data-zone-name="serviceWidget">${addInsurance(offer)}</div></li>`;
 const services=(extra='')=>`<div data-zone-name="widgetsCarouselBlock"><div>
-  <div>Предложения</div><ul><li><div data-zone-name="serviceWidget">${addInsurance()}</div></li>${extra}</ul>
+  <div>Предложения</div><ul>${serviceItem()}${extra}</ul>
 </div></div>`;
 const scrollInsurance=(extra='')=>`<div data-auto="HorizontalScroll">
   <div data-auto="horizontal-scroll-arrow-left"><button>Назад</button></div>
@@ -771,6 +794,79 @@ for (const domain of ['market.yandex.ru','market.ya.ru']) {
       for (const selector of ['[data-auto=AddonsBlockView]','[data-zone-name=widgetsCarouselBlock]','[data-auto=HorizontalScroll]']) {
         await p.locator(selector).first().evaluate(e=>e.replaceWith(e.cloneNode(true)));
         assert.equal(await p.locator(selector+':visible').count(),0);
+      }
+    });
+  });
+  test(domain+' limits the shared insurance carousel to the home page and orders',async()=>{
+    const offers=services()+services(serviceItem());
+    const popup='<div data-apiary-widget-name="@marketfront/insurance/InsurancePopupManager"><div role="dialog"><button>Закрыть</button></div></div>';
+    const home=`<main data-apiary-widget-name="@light/IndexPageLight">
+      <div data-auto="SerpGrid"><a href="#item" data-zone-name="productSnippet">Товар</a></div>
+      <div id="offers"></div>${popup}
+      ${addInsurance(offerMarkup.replace('role="button"','role="status"'))}
+      ${addInsurance(offerMarkup.replace('Защитить покупку','<input type="checkbox" checked>Выбрано'))}
+      ${services('<li><a href="#details">Условия</a></li>')}</main>`;
+    await fixture(domain,home+'<aside>'+offers+'</aside>',async(p,r)=>{
+      assert.equal(r.lostControls,0);
+      assert.equal(r.signalsAfter,4); // One mixed offer and three outside the two targeted contexts.
+      const controls=p.locator('main [data-zone-name=productSnippet], main button, main input:checked, main [role=status], main a[href="#details"]');
+      const widget=p.locator('#offers');
+      for (const width of [1500,1120]) {
+        await p.setViewportSize({width,height:810});
+        await widget.evaluate(n=>n.replaceChildren());
+        const top=()=>p.locator('main [role=dialog]').evaluate(n=>n.getBoundingClientRect().top);
+        const before=await top();
+        await widget.evaluate((n,html)=>n.innerHTML=html,offers);
+        assert.equal(await widget.locator('[data-zone-name=insuranceWidget]').count(),3);
+        assert.equal(await widget.locator('[data-zone-name=insuranceWidget]:visible').count(),0);
+        assert.equal(await top(),before);
+        assert.equal(await p.locator('aside [data-zone-name=insuranceWidget]:visible').count(),3);
+        assert.equal(await p.locator('main [data-zone-name=widgetsCarouselBlock]:visible [data-zone-name=insuranceWidget]:visible').count(),1);
+        assert.equal(await controls.filter({visible:true}).count(),5);
+        await p.getByText('Закрыть').click({trial:true});
+      }
+    });
+  });
+  test(domain+' collapses repeated insurance offers and restores a dynamically mixed carousel',async()=>{
+    const markup=`<style>
+      [data-zone-name=widgetsCarouselBlock]{height:444px}
+      @media(max-width:1200px){[data-zone-name=widgetsCarouselBlock]{height:821px}}
+      #history{margin-top:16px}
+    </style><main data-auto="orders"><div id="rating">Оценка</div>${services(serviceItem())}
+      <div id="history"><a href="#details">История</a></div></main>`;
+    await fixture(domain,markup,async(p,r)=>{
+      const carousel=p.locator('[data-zone-name=widgetsCarouselBlock]');
+      const rule=rulesForHost(rules,domain).find(r=>r.manualCheck==='orders' && r.selector.includes('[data-auto="orders"]'));
+      assert.equal(r.unique[rule.id],1);
+      const list=carousel.locator('ul');
+      const gap=()=>p.evaluate(()=>document.querySelector('#history').getBoundingClientRect().top-
+        document.querySelector('#rating').getBoundingClientRect().bottom);
+      for (const width of [1500,1120]) {
+        await p.setViewportSize({width,height:810});
+        for (const count of [1,2,5]) {
+          await list.evaluate((n,html)=>n.innerHTML=html,serviceItem().repeat(count));
+          assert.equal(await carousel.isVisible(),false);
+          assert.equal(await gap(),16);
+        }
+        for (const extra of [
+          '<li><div>Доставка</div></li>',
+          '<li><div data-zone-name="serviceWidget"><div>Возврат</div></div></li>',
+          serviceItem(offerMarkup.replace('role="button"','role="status"')),
+          serviceItem(offerMarkup.replace('Защитить покупку','<a href="#policy">Полис</a>')),
+          serviceItem(offerMarkup+'<div data-zone-name="otherService">Помощь</div>')
+        ]) {
+          await list.evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),extra);
+          assert.equal(await list.locator('li').last().isVisible(),true);
+          assert.equal(await gap(),16+(width===1500?444:821));
+          await list.locator('li').last().evaluate(n=>n.remove());
+          assert.equal(await gap(),16);
+        }
+        await p.locator('#history a').click({trial:true});
+        assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+        await p.mouse.wheel(0,600);
+        await p.waitForFunction(()=>scrollY>0);
+        await p.mouse.wheel(0,-1200);
+        await p.waitForFunction(()=>scrollY===0);
       }
     });
   });
