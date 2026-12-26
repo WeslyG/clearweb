@@ -3,6 +3,7 @@ import { appendFileSync,existsSync,mkdirSync,readFileSync,writeFileSync } from '
 import { load,rulesForHost } from './lists.mjs';
 import { ruleCounts } from './budget.mjs';
 import { compare,nextPage,updateHistory,validDestination } from './probe.mjs';
+import { closeE1Ad } from './e1.mjs';
 import { changesSince,scrollWithRules,withScroll } from './daily.mjs';
 import { collectSite,chromeQueue,siteVerdict } from './coverage.mjs';
 import { dailySizes,proofKey,linesWithoutEffect } from './release.mjs';
@@ -60,14 +61,34 @@ async function run(site,viewport,rows,signal) {
         if (!res?.ok() || !validDestination(site,page.url())) {
           rows.push({...key,status:'unavailable',http:res?.status()});continue;
         }
-        // Sample the initial view and the lazy-loaded feed; do not click or sign in.
-        await page.waitForTimeout(2100);
+        const e1Article=site.domain==='e1.ru' && key.page==='detail';
+        const articleUrl=e1Article ? page.url() : undefined;
+        const sampleAt=Date.now()+2100;
+        // Notice the E1 lock as soon as the article appears. Keep the usual
+        // settling time for the actual measurements, including ad-free visits.
+        if (e1Article) {
+          try {
+            await page.waitForFunction(()=>document.querySelector('h1')?.offsetHeight &&
+              getComputedStyle(document.body).overflowY==='hidden',null,{timeout:2100});
+          } catch (e) { if (e.name!=='TimeoutError') throw e }
+        } else await page.waitForTimeout(2100);
         const active=rulesForHost(rules,new URL(page.url()).hostname);
-        const a=await compare(page,site,active);
+        // Compare checks for a challenge before any E1-only interaction.
+        let a=await compare(page,site,active);
         if (a.status==='unavailable') { rows.push({...key,...a});continue }
+        if (e1Article) {
+          if (page.url()!==articleUrl) { rows.push({...key,status:'unavailable'});continue }
+          key.e1Ad=await closeE1Ad(page);
+          const remaining=sampleAt-Date.now();
+          if (remaining>0) await page.waitForTimeout(remaining);
+          if (page.url()!==articleUrl) { rows.push({...key,status:'unavailable'});continue }
+          a=await compare(page,site,active);
+          if (a.status==='unavailable') { rows.push({...key,...a});continue }
+          if (['unresolved','skipped'].includes(key.e1Ad) && a.status==='ok') a.status='review';
+        }
         if (site.follow?.from===i) detail=await nextPage(page,site);
         let scroll;
-        if (daily) scroll=await scrollWithRules(page,active,1650);
+        if (daily || e1Article) scroll=await scrollWithRules(page,active,1650,1100,e1Article);
         else {
           await page.mouse.wheel(0,1650);
           await page.waitForTimeout(1600);
@@ -75,6 +96,12 @@ async function run(site,viewport,rows,signal) {
         const b=validDestination(site,page.url())
           ? withScroll(await compare(page,site,rulesForHost(rules,new URL(page.url()).hostname)),scroll)
           : {status:'unavailable'};
+        if (e1Article && b.hits) {
+          if (scroll==='moved') b.returnScroll=await scrollWithRules(page,active,-1650,1100,true);
+          if (b.returnScroll==='blocked') b.status='regression';
+          if (b.returnScroll!=='moved' && b.status==='ok') b.status='review';
+          if (page.url()!==articleUrl) b.status='unavailable';
+        }
         for (const [pos,x] of [['top',a],['scroll',b]]) rows.push({...key,pos,...x});
         if (i===0 && site.recheckHomeSeconds && b.status!=='unavailable') {
           let back;
@@ -146,6 +173,8 @@ if (chrome.length) {
 }
 summary.push('## Итоги по доменам','');
 for (const [domain,status] of Object.entries(verdicts)) summary.push('- '+domain+' — '+status);
+for (const row of results.filter(r=>r.e1Ad && r.pos==='scroll'))
+  summary.push('- Е1, статья '+row.width+' px — окно `'+row.e1Ad+'`, вниз `'+row.scroll+'`, обратно `'+(row.returnScroll||'—')+'`');
 summary.push('');
 if (previous) summary.push('Изменившихся замеров с '+previous.date+' — '+changes.length+'. Подробности в latest.json.','');
 summary.push('| Сайт | Страница | Ширина | Итог | Прокрутка | Сигналы до → после | Строки с совпадениями |','|---|---|---|---|---|---|---|');
