@@ -25,6 +25,137 @@ async function fixture(domain,html,check) {
     await check(page,result,site);
   } finally { await page.close() }
 }
+test('OK hides a loaded anonymous promotion without touching login or search',async()=>{
+  const promo='<div id="AnonymMainAdInner"><div class="mailru-visibility-check">Реклама</div></div>';
+  await fixture('ok.ru',`<main><form><input name="login"><button>Войти</button></form>
+    <div id="hook_Block_AnonymMainAd">${promo}</div></main>`,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.equal(r.lostControls,0);
+    const slot=p.locator('#hook_Block_AnonymMainAd');
+    assert.equal(await slot.isVisible(),false);
+    await p.getByRole('button',{name:'Войти'}).click({trial:true});
+    await slot.evaluate(el=>el.insertAdjacentHTML('beforeend','<input type="search">'));
+    assert.equal(await slot.isVisible(),true);
+  });
+});
+
+test('RIA protects sponsored stories and footer links, including after loading the next article',async()=>{
+  const ad='<div class="banner m-active"><div class="banner__content"><a href="/ad?erid=test">Реклама</a></div><div class="banner__hidden"><a class="banner__hidden-button">Закрыть</a></div></div>';
+  await fixture('ria.ru',`<aside>${ad}<div class="layout-article__right-column-block">${ad}</div></aside>
+    <article class="article__text"><h1>История</h1><a href="/story">Партнёрская статья</a></article>
+    <div class="endless__item-sep">${ad}</div>
+    <div class="footer__client-list"><div>Правила</div><div class="the-in-carousel__item"><div class="footer__client-item"><a href="/advertising">Реклама</a></div></div></div>`,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.equal(r.preserved,2);
+    assert.equal(await p.locator('.banner:visible').count(),0);
+    assert.equal(await p.locator('article a:visible, .footer__client-list a:visible').count(),2);
+    await p.locator('aside .banner').first().evaluate(el=>el.insertAdjacentHTML('beforeend','<article>Другой материал</article>'));
+    assert.equal(await p.getByText('Другой материал').isVisible(),true);
+  });
+});
+
+test('Sports in-read removes the gap but keeps the entire paid article and its controls',async()=>{
+  const slot='<div class="in-read-wrapper"><div class="ad-slot" data-banner-type="Desktop_Inread1"><div class="ad-root-view">Баннер</div></div></div>';
+  await fixture('sports.ru',`<article class="material-list__item" data-article-type="advert_material"><a href="/post?erid=demo">Статья</a><span class="content-label">Реклама</span></article>
+    <div class="post-body__structured-body-wrapper">
+      <div id="first">Начало</div><div style="height:400px">${slot}</div><div id="last">Продолжение</div>
+      <div>${slot}<a href="/more">Читать дальше</a></div></div>`,async(p,r)=>{
+    assert.equal(r.preserved,2);
+    assert.equal(r.lostControls,0);
+    assert.equal(await p.locator('article a:visible, .content-label:visible').count(),2);
+    assert.equal(await p.locator('.in-read-wrapper:visible').count(),1);
+    assert.equal(await p.evaluate(()=>document.querySelector('#last').offsetTop-
+      document.querySelector('#first').offsetTop-document.querySelector('#first').offsetHeight),0);
+  });
+});
+
+test('Kinopoisk only unlocks an identified ad, never another modal',async()=>{
+  const overlay=`<div class="ReactModalPortal"><div class="ReactModal__Overlay">
+    <div class="ReactModal__Content" role="dialog" aria-modal="true" aria-label="Коммуникация">
+      <div class="styles_hoverButtonAd__demo"><div><button aria-label="Правовая информация">Реклама</button></div></div>
+      <button aria-label="Закрыть коммуникацию">Закрыть</button>
+    </div></div></div>`;
+  await fixture('kinopoisk.ru',`<style>body{overflow:hidden}.ReactModal__Overlay{position:fixed;inset:0}</style>
+    <header><form><input type="search"></form></header>
+    <div class="adfox-slot"><div class="styles_themeTopBanner__demo"><div id="foxaddesktop_top">Реклама</div></div></div>
+    <main><div class="styles_carouselItem__demo"><a href="/film/demo">Фильм</a><div class="styles_promoNameplate__demo">Промо</div></div></main>
+    ${overlay}`,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.equal(r.preserved,1);
+    assert.equal(r.lostControls,0);
+    const modal=p.locator('.ReactModal__Overlay');
+    const overflow=()=>p.evaluate(()=>getComputedStyle(document.body).overflowY);
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      assert.equal(await modal.isVisible(),false);
+      assert.equal(await overflow(),'auto');
+      assert.equal(await p.locator('.adfox-slot').isVisible(),false);
+      await p.locator('header input').focus();
+      await p.keyboard.press('Tab');
+      assert.equal(await p.locator('main a').evaluate(n=>n===document.activeElement),true);
+      assert.equal(await scrollWithRules(p,[],680,0,true),'moved');
+      assert.equal(await scrollWithRules(p,[],-800,0,true),'moved');
+    }
+    await p.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<dialog open>Вход</dialog>'));
+    assert.equal(await overflow(),'hidden');
+    assert.equal(await p.getByText('Вход').isVisible(),true);
+    await p.evaluate(()=>document.querySelector('dialog').remove());
+    await p.locator('.ReactModal__Content').evaluate(n=>n.setAttribute('aria-label','Управление подпиской'));
+    assert.equal(await modal.isVisible(),true);
+    assert.equal(await overflow(),'hidden');
+    await p.locator('.ReactModalPortal').evaluate((n,html)=>{n.outerHTML=html},overlay.replace('styles_hoverButtonAd__demo','help'));
+    assert.equal(await modal.isVisible(),true);
+    assert.equal(await overflow(),'hidden');
+  });
+});
+
+test('Rutube retains every video, closes the gaps and keeps both scroll axes usable',async()=>{
+  const slide=path=>'<li class="wdp-slider-module__slide"><a class="wdp-slider-item-module__link" href="'+path+'">Открыть</a></li>';
+  const slider='<div class="wdp-slider-module__root"><div class="wdp-slider-module__wrap"><ul class="wdp-slider-module__slides-container">'+
+    ['/video/a','/feeds/ad?erid=test','/video/b?erid=keep','/u/ad?x=1&erid=test','/video/c','/video/d'].map(slide).join('')+
+    '</ul></div><div class="wdp-slider-controls-module__wrapper">Стрелки</div></div>';
+  const unit='<div class="r-ad-sdk-adfox-wrapper">Реклама</div>';
+  await fixture('rutube.ru',`<style>
+    .wdp-slider-module__wrap{width:600px;overflow:hidden}
+    .wdp-slider-module__slides-container{position:relative;width:200px;height:90px;margin:0;padding:0;transform:translateX(200px)}
+    .wdp-slider-module__slide{position:absolute;width:200px;list-style:none}
+    .wdp-slider-module__slide a{display:block;height:70px}
+    </style><main><div class="wdp-feed-top-ad-module__ad-banner">${unit}</div>
+    <section class="wdp-sdk-ad-module__ad-banner-container">${unit}</section>
+    <div class="application-module__content"><div class="home-promo-animation-module__wrapper">
+      <div class="home-promo-animation-module__video-wrapper"><video class="home-promo-animation-module__video"></video></div></div></div>
+    ${slider}<div class="wdp-feed-top-ad-module__ad-banner">${unit}<video controls></video></div></main>`,async(p,r)=>{
+    assert.equal(r.lostControls,0);
+    assert.equal(await p.locator('video[controls]').isVisible(),true);
+    const floating=p.locator('video.home-promo-animation-module__video');
+    assert.equal(await floating.isVisible(),false);
+    await floating.evaluate(n=>n.insertAdjacentHTML('afterend','<button class="home-promo-animation-module__button" aria-label="close"></button>'));
+    assert.equal(await floating.isVisible(),false);
+    await floating.evaluate(n=>{n.controls=true});
+    assert.equal(await floating.isVisible(),true);
+    assert.equal(await p.locator('.r-ad-sdk-adfox-wrapper:visible').count(),1);
+    assert.equal(await p.locator('a[href*="/video/"]:visible').count(),4);
+    assert.equal(await p.locator('li:visible').count(),4);
+    assert.equal(await p.locator('.wdp-slider-controls-module__wrapper').isVisible(),false);
+    const wrap=p.locator('.wdp-slider-module__wrap');
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      await wrap.evaluate(n=>{n.scrollLeft=0});
+      const positions=await wrap.evaluate(n=>[...n.querySelectorAll('li')].filter(el=>el.offsetWidth).map(el=>el.getBoundingClientRect().x-n.getBoundingClientRect().x));
+      assert.deepEqual(positions,[0,216,432,648]);
+      await wrap.hover();
+      await p.mouse.wheel(450,0);
+      await p.waitForFunction(()=>document.querySelector('.wdp-slider-module__wrap').scrollLeft>0);
+      await p.getByRole('link',{name:'Открыть'}).last().click({trial:true});
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      assert.equal(await scrollWithRules(p,[],680,0,true),'moved');
+      assert.equal(await scrollWithRules(p,[],-800,0,true),'moved');
+    }
+    await p.locator('a[href*="erid="]:not([href*="/video/"])').evaluateAll(nodes=>nodes.forEach(n=>n.href='/video/next'));
+    assert.equal(await p.locator('.wdp-slider-controls-module__wrapper').isVisible(),true);
+  });
+});
+
 test('E1 separates partner links, ad units and promotions from the news',async()=>{
   const img='<img width="52" height="22" alt="Логотип">';
   const ad='<a href="/promo/?erid=example">'+img+'</a>';
@@ -155,6 +286,8 @@ test('Kommersant keeps navigation, news, mixed banners and unmarked partner link
       <div class="doc-inline-video target">${banner}</div>
       <div class="doc-inline-video">${banner}<video class="keep" controls></video></div>
       <div class="doc-inline-stretch">${banner}<p class="keep">Текст статьи</p></div>
+      <div class="doc-body__content"><div class="doc-body__bottom-banner adv_banner target"><div class="bw-slot">Баннер</div></div></div>
+      <main class="main"><div class="doc-center-banner-slot target"><div class="content">${banner}</div></div></main>
       <div class="doc-main">
         <div class="doc-center-banner-slot target"><div class="main-content"><section class="main-content-section"><div class="content">${banner}</div></section></div></div>
         <div class="doc-center-banner-slot"><div class="main-content"><section class="main-content-section"><div class="content">${banner}</div></section><article class="keep">Материал</article></div></div>
@@ -168,7 +301,7 @@ test('Kommersant keeps navigation, news, mixed banners and unmarked partner link
     </div>`,async(p,r)=>{
       assert.equal(await p.locator('.target:visible').count(),0);
       assert.equal(await p.locator('.keep:visible').count(),11);
-      assert.deepEqual(Object.values(r.unique).sort(),[1,2,3,6]);
+      assert.deepEqual(Object.values(r.unique).sort(),[1,1,2,4,6]);
       assert.equal(r.lostControls,0);
     });
 });
@@ -211,7 +344,7 @@ test('Sports.ru keeps match scores, editorial cards, comments and mixed slots',a
       <a class="comment-count keep" href="/comments/">Обсуждение</a></article>`,async(p,r)=>{
       assert.equal(await p.locator('.target:visible').count(),0);
       assert.equal(await p.locator('.keep:visible').count(),9);
-      assert.deepEqual(Object.values(r.unique),[4]);
+      assert.deepEqual(Object.values(r.unique),[4,0]);
       assert.equal(r.lostControls,0);
     });
 });
@@ -286,7 +419,7 @@ const pikabuCard=(label,extra='',comments=0)=>`<article class="story" data-comme
 const pikabuSponsor='<a class="story__sponsor">Партнёр</a>';
 const pikabuLabel=pikabuSponsor+'<span class="story__sponsor_disclaimer" hidden>Реклама</span>';
 const pikabuCookie='<div class="PopoverBase__popover--demo"><div class="Popover__popover--demo"><p><a href="/go/cookie">Cookie</a></p><button>Понятно</button></div></div>';
-test('Pikabu keeps individual stories, media, discussions and unmarked cards',async()=>{
+test('Pikabu keeps all stories, including paid posts without comments',async()=>{
   const discussion='<a href="#comments" class="story__comments-link">Комментарии</a>';
   await fixture('pikabu.ru',`
     <div class="page-story__story">${pikabuCard(pikabuLabel)}</div>
@@ -300,9 +433,15 @@ test('Pikabu keeps individual stories, media, discussions and unmarked cards',as
     </div>`,async(p,r)=>{
       assert.equal(r.lostControls,0);
       assert.equal(await p.locator('.page-story__story .story__title:visible').count(),1);
-      assert.equal(await p.locator('.stories-feed__container .story__title:visible').count(),6);
+      assert.equal(await p.locator('.stories-feed__container .story__title:visible').count(),8);
       assert.equal(await p.locator('.comments:visible,video:visible,.story__comments-link:visible').count(),3);
-      assert.equal(await p.locator('.story').filter({visible:false}).count(),2);
+      assert.equal(await p.locator('.story').filter({visible:false}).count(),0);
+      assert.equal(r.preserved,9);
+      const hidden=await compare(p,sites.find(s=>s.domain==='pikabu.ru'),[
+        {id:'bad',selector:'.story__sponsor',css:'.story__sponsor{display:none}'}
+      ]);
+      assert.equal(hidden.status,'regression');
+      assert.equal(hidden.lostPreserved,8);
     });
 });
 test('Pikabu keeps login and sidebar links usable while the one-tap prompt is visible',async()=>{
@@ -392,7 +531,7 @@ test(domain+' keeps editorial links, comments and mixed feed items',async()=>{
     <div class="supbar supbar--top hide">${adfox}</div>
     <div class="supbar supbar--top">${adfox}<nav class="keep">Навигация</nav></div>
     <div class="content-list">
-      ${entry('<article class="hide">'+paid+cabinet+'</article>')}
+      ${entry('<article class="sponsored">'+paid+cabinet+'</article>')}
       ${entry(paid+cabinet+'<a class="keep" href="/post">Запись</a>')}
       ${entry(paid+cabinet+'<button class="comments-counter keep">Ответить</button>')}
       ${entry(paid+cabinet+'<a class="comments-counter keep" href="/story#comments">Обсуждение</a>')}
@@ -400,20 +539,21 @@ test(domain+' keeps editorial links, comments and mixed feed items',async()=>{
     </div>`,async(p,r)=>{
       assert.equal(await p.locator('.hide:visible').count(),0);
       assert.equal(await p.locator('.keep:visible').count(),5);
+      assert.equal(await p.locator('article.sponsored a:visible').count(),2);
       assert.equal(r.lostControls,0);
-      assert.equal(Object.values(r.unique).filter(n=>n===1).length,2);
+      assert.equal(Object.values(r.unique).filter(n=>n===1).length,1);
     });
 });
-test('vc.ru keeps unmarked header links and the search field',async()=>{
+test('vc.ru keeps marked and unmarked special projects and the search field',async()=>{
   const link=path=>'<a class="distribution__link" href="'+path+'">Проект</a>';
   const header=body=>'<div class="distribution header__main-distribution">'+body+'</div>';
   await fixture('vc.ru','<div class="header__main">'+
     header(link('/special/story?erid=test'))+header(link('/special/story'))+
     header(link('/special/story?erid=test')+'<input>')+'</div>',async(p,r)=>{
-      assert.equal(await p.locator('.distribution:visible').count(),2);
+      assert.equal(await p.locator('.distribution:visible').count(),3);
       assert.equal(await p.locator('.header__main input').isVisible(),true);
       assert.equal(r.lostControls,0);
-      assert.deepEqual(Object.values(r.unique).sort(),[0,0,0,1]);
+      assert.deepEqual(Object.values(r.unique),[0,0]);
     });
 });
 for (const [domain,slot,close] of [
@@ -451,7 +591,7 @@ test('DTF sidebar rotations retain ordinary links and ads without a close button
     assert.equal(await p.locator('.hide:visible').count(),0);
     assert.equal(await p.locator('.keep:visible').count(),3);
     assert.equal(r.lostControls,0);
-    assert.deepEqual(Object.values(r.unique).sort(),[0,0,2]);
+    assert.deepEqual(Object.values(r.unique).sort(),[0,2]);
   });
 });
 test('subscription declares a single four-hour expiry',()=>{
@@ -661,7 +801,7 @@ test(domain+' removes unchecked card insurance and preserves selected options an
     <div data-auto="AddonsBlockView"><div>
       <div data-zone-name="insuranceWidget"><div data-auto="AddonsView">
         <div role="button">Ремонт или замена</div>
-        <div data-zone-name="insuranceToggle"><label><input type="checkbox" role="checkbox">Выбрать</label></div>
+        <div data-zone-name="insuranceToggle"><div data-auto="AddonsViewToggleHitArea"><label><input type="checkbox" role="checkbox">Выбрать</label></div></div>
       </div></div><div><div></div></div>
     </div></div></div><div></div></div>`;
   const html=`<style>section{width:360px}#buy,.row{margin-bottom:12px}.row{height:52px}</style>
@@ -691,11 +831,15 @@ test(domain+' removes unchecked card insurance and preserves selected options an
       await row.evaluate((el,html)=>{el.outerHTML=html},offer);
       assert.equal(await row.isVisible(),false);
     }
-    for (const state of ['disabled','indeterminate']) {
-      await checkbox.evaluate((el,k)=>{el[k]=true},state);
+    await checkbox.evaluate(el=>{el.disabled=true});
+    assert.equal(await row.isVisible(),true);
+    for (const value of ['true','mixed']) {
+      await checkbox.evaluate((el,v)=>{el.disabled=false;el.setAttribute('aria-checked',v)},value);
       assert.equal(await row.isVisible(),true);
-      await checkbox.evaluate((el,k)=>{el[k]=false},state);
     }
+    await row.evaluate((el,html)=>{el.outerHTML=html},offer.replace('AddonsViewToggleHitArea','other'));
+    assert.equal(await row.isVisible(),true);
+    await row.evaluate((el,html)=>{el.outerHTML=html},offer);
     await row.evaluate(el=>el.insertAdjacentHTML('beforeend','<div>Другой сервис</div>'));
     assert.equal(await row.isVisible(),true);
     await row.evaluate((el,html)=>{el.outerHTML=html},offer.replace('insuranceWidget','deliveryWidget'));
@@ -724,7 +868,7 @@ const fixtures={
     </header>
     <article class="story"><div class="story__main story__placeholder"><div id="adfox_feed">Баннер</div></div></article>
     <aside class="sidebar__inner"><div class="sidebar-block"><div class="sidebar-block__content">${pikabuGame}</div></div></aside>
-    <div class="stories-feed__container"><div data-v-app>${pikabuCoupons}</div>${pikabuCard(pikabuLabel)}</div>`,'<article class="story keep">Пост</article>'],
+    <div class="stories-feed__container"><div data-v-app>${pikabuCoupons}</div></div>`,'<article class="story keep">Пост</article>'],
  'ozon.ru':['<div data-widget="seasonWidget">Зима</div>','<div class="keep" data-widget="paginator">Каталог</div>'],
  'mvideo.ru':['<mvid-main-banner>Промо</mvid-main-banner>','<div class="keep">Выбор товара</div>'],
  'ya.ru':[`<a class="post-product-clickout" href="/?erid=a">Реклама</a>
@@ -1258,6 +1402,22 @@ test('A delayed scroll or one consumed wheel event does not implicate the filter
   });
 });
 
+test('A sticky header is only harmless when centering makes the same link reachable',async()=>{
+  const base='<header class="wdp-header-module__header" style="position:fixed;inset:0 0 auto;height:90px;background:white;z-index:2">Шапка</header>';
+  await fixture('rutube.ru',base+'<main><a href="/video/test" style="position:absolute;top:760px">Ролик</a></main>',async(p,r,s)=>{
+    await p.evaluate(()=>window.scrollTo(0,720));
+    const compareWith=css=>compare(p,s,[{id:'cover',selector:'header',style:css,css:'header{'+css+'}'}]);
+    await p.addStyleTag({content:'header{height:1px!important}'});
+    const normal=await compareWith('height:90px!important');
+    assert.equal(normal.covered,0);
+    assert.equal(await p.evaluate(()=>scrollY),720);
+    const stuck=await compareWith('height:100vh!important');
+    assert.equal(stuck.covered,1);
+    assert.equal(stuck.status,'review');
+    assert.equal(await p.evaluate(()=>scrollY),720);
+  });
+});
+
 test('Daily recognizes an inner scroller and short content',async()=>{
   await fixture('pikabu.ru','<div id="list" style="position:fixed;inset:0;overflow:auto"><div style="height:2500px"></div></div>',async p=>{
     assert.equal(await scrollWithRules(p,[],500,0),'moved');
@@ -1454,9 +1614,11 @@ test('Short hosts share rules and stay inside their own service',async()=>{
 });
 
 for (const domain of ['eda.yandex.ru','eda.yandex']) test(domain+' preserves restaurants and address dialog',async()=>{
+  const late='<div><div data-skip-visibility><button data-skip-visibility>Реклама</button></div><a data-show-uid="demo" rel="nofollow" href="/promo">Акция</a></div>';
   const banner='<div><div class="urbanads-dark"><button>Реклама</button></div></div>';
   const place='<article><span data-testid="place-snippet-title">Кафе</span><i data-testid="snippet-advertisement-icon">i</i></article>';
   await fixture(domain,`<main><input data-testid="search-input">
+    <div id="late"><div><section>${late}</section><button>Назад</button></div></div>
     <div id="carousel"><div><section>${banner.repeat(10)}</section><button>Вперёд</button></div></div>
     <div><div><section>${banner}${place}</section></div></div>
     <div role="dialog">Адрес доставки</div><button>Корзина</button>
@@ -1465,6 +1627,10 @@ for (const domain of ['eda.yandex.ru','eda.yandex']) test(domain+' preserves res
     <div data-footer-slot="staticLinks"><a href="/help">Помощь</a></div></footer>`,async(p,r)=>{
     assert.equal(r.lostControls,0);
     assert.equal(await p.locator('#carousel').isVisible(),false);
+    assert.equal(await p.locator('#late').isVisible(),false);
+    await p.locator('#late section').evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),place);
+    assert.equal(await p.locator('#late article').isVisible(),true);
+    await p.locator('#late article').evaluate(n=>n.remove());
     assert.equal(await p.getByText('Скачать').isVisible(),false);
     assert.equal(await p.locator('article:visible, [role=dialog]:visible, footer a:visible').count(),3);
     assert.equal(await p.getByText('Корзина').isVisible(),true);

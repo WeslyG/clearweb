@@ -65,7 +65,9 @@ async function run(site,viewport,rows,signal) {
         const checkFeed=e1 || site.domain==='pikabu.ru';
         const e1Article=e1 && key.page==='detail';
         const visitUrl=page.url();
-        await page.waitForTimeout(2100);
+        // Food can render a skeleton and a temporary footer before loading the carousel.
+        const foodHome=i===0 && ['eda.yandex.ru','eda.yandex'].includes(site.domain);
+        await page.waitForTimeout(foodHome ? 9500 : site.domain==='rutube.ru' ? 5000 : 2100);
         const active=rulesForHost(rules,new URL(page.url()).hostname);
         const unlock=e1Article && active.find(r=>r.style?.startsWith('overflow-y:'));
         if (unlock) {
@@ -75,7 +77,7 @@ async function run(site,viewport,rows,signal) {
               unlock.selector,{timeout:1500});
           } catch (e) { if (e.name!=='TimeoutError') throw e }
         }
-        if (checkFeed && page.url()!==visitUrl) { rows.push({...key,status:'unavailable'});continue }
+        if (!validDestination(site,page.url()) || (checkFeed && page.url()!==visitUrl)) { rows.push({...key,status:'unavailable'});continue }
         const a=await compare(page,site,active);
         if (a.status==='unavailable') { rows.push({...key,...a});continue }
         if (e1Article) {
@@ -88,8 +90,10 @@ async function run(site,viewport,rows,signal) {
           }
         }
         if (site.follow?.from===i) detail=await nextPage(page,site);
+        // The decorative background behind OK's form is clipped, not a list.
+        const documentOnly=checkFeed || site.domain==='ok.ru';
         let scroll;
-        if (daily || checkFeed) scroll=await scrollWithRules(page,active,1650,1100,checkFeed);
+        if (daily || checkFeed) scroll=await scrollWithRules(page,active,1650,1100,documentOnly);
         else {
           await page.mouse.wheel(0,1650);
           await page.waitForTimeout(1600);
@@ -112,6 +116,12 @@ async function run(site,viewport,rows,signal) {
           if (b.returnScroll==='blocked') b.status='regression';
           if (b.returnScroll!=='moved' && b.status==='ok') b.status='review';
           if (page.url()!==visitUrl) b.status='unavailable';
+        }
+        if (daily && site.roundTrip && !checkFeed && b.hits && scroll==='moved') {
+          b.returnScroll=await scrollWithRules(page,active,-1650,800,documentOnly);
+          if (b.returnScroll==='blocked') b.status='regression';
+          if (b.returnScroll!=='moved' && b.status==='ok') b.status='review';
+          if (!validDestination(site,page.url())) b.status='unavailable';
         }
         rows.push({...key,pos:'scroll',...b});
         if (lower) rows.push({...key,pos:'deep',...lower});
@@ -150,8 +160,8 @@ async function worker() {
   }
 }
 try {
-  // Keep targeted and CI jobs sequential. Limit simultaneous daily contexts.
-  await Promise.all(Array.from({length:daily && !focused ? 3 : 1},worker));
+  // Keep CI sequential and bound the number of simultaneous Chrome contexts.
+  await Promise.all(Array.from({length:daily ? Math.min(3,targets.length) : 1},worker));
 } finally {
   try { await (await pendingBrowser)?.close() }
   catch { console.warn('Browser unavailable. Check individual site results.') }

@@ -17,6 +17,7 @@
     "@adguard/agtree": "5.0.1",
     "@adguard/extended-css": "2.3.0",
     "@adguard/scriptlets": "3.0.1",
+    "@adguard/tsurlfilter": "7.0.1",
     "playwright": "1.66.1"
   }
 }

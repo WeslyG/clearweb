@@ -69,6 +69,10 @@ export function siteVerdict(site,rows,sizes) {
         const middle=own.find(r=>r.width===width && r.page===page && r.pos==='scroll');
         if (middle?.scroll!=='moved' || middle.returnScroll!=='moved') return 'incomplete';
       }
+      if (site.roundTrip) {
+        const middle=own.find(r=>r.width===width && r.page===page && r.pos==='scroll');
+        if (middle?.scroll!=='edge' && (middle?.scroll!=='moved' || middle.returnScroll!=='moved')) return 'incomplete';
+      }
       if (page===1 && site.recheckHomeSeconds) positions.push('late');
       for (const pos of positions) {
         if (!own.some(r=>r.width===width && r.page===page && r.pos===pos && r.hits)) return 'incomplete';

@@ -55,7 +55,7 @@ export function changesSince(previous,current) {
   for (const row of current) {
     const old=index.get(key(row));
     if (!old || row.status==='manual') continue;
-    const fields=['status','signalsBefore','signalsAfter','remaining','lostControls','lostInteraction','covered','overflow','scroll','returnScroll','e1Ad','http'];
+    const fields=['status','signalsBefore','signalsAfter','remaining','lostControls','lostPreserved','preserved','lostInteraction','covered','overflow','scroll','returnScroll','e1Ad','http'];
     const changed=fields.filter(k=>row[k]!==old[k]);
     if (JSON.stringify(old.unresolved)!==JSON.stringify(row.unresolved)) changed.push('unresolved');
     for (const field of ['hits','unique','styleEffects']) {

@@ -35,6 +35,17 @@ const avitoStyles=new Map([
     'display: grid !important; max-width: none !important; grid-template-rows: none !important;'],
 ]);
 
+// Preserve every video in the mixed slider, including initially off-screen slides.
+const promoLink='a.wdp-slider-item-module__link:is([href*="?erid=" i], [href*="&erid=" i]):not([href*="/video/"]):only-child';
+const mixedSlider=`.wdp-slider-module__root:has(.wdp-slider-module__slide > ${promoLink}):has(.wdp-slider-module__slide > a[href*="/video/"])`;
+const rutubeStyles=new Map([
+  [mixedSlider+` > .wdp-slider-module__wrap`, 'overflow-x: auto !important; scrollbar-width: thin !important;'],
+  [mixedSlider+` .wdp-slider-module__slides-container`, 'display: flex !important; gap: 16px !important; transform: none !important;'],
+  [mixedSlider+` .wdp-slider-module__slide:not(:has(> ${promoLink}))`, 'display: block !important; position: relative !important; transform: none !important; flex: 0 0 100% !important; transition: none !important; opacity: 1 !important; pointer-events: auto !important;'],
+]);
+
+const kinopoiskOverlay='body:has(> .ReactModalPortal > .ReactModal__Overlay:only-child > .ReactModal__Content[aria-label="Коммуникация"][role="dialog"][aria-modal="true"] [class*="styles_hoverButtonAd__"] button[aria-label="Правовая информация"]):has(.ReactModal__Content button[aria-label="Закрыть коммуникацию"]):not(:has(dialog[open], [aria-modal="true"]:not(.ReactModal__Content), .ReactModalPortal :is(input, form, video), .ReactModalPortal ~ .ReactModalPortal .ReactModal__Content))';
+
 // E1 corrections apply only to the cookie notice, ad overlay and affected news rows.
 const e1Styles=new Map([
   ['.notify-messages-popups:has(p > a[href="/cookie-policy/"]):has(button:only-child):not(:has(form, input, [role="dialog"], a[href]:not([href="/cookie-policy/"])))','position: static !important;'],
@@ -138,7 +149,11 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
         ((selector==='body > div:has(> [class*="PopoverBase__popover--"]:only-child [class*="Popover__popover--"] a[href$="/go/cookie"]):has(button):not(:has(form, input, [role="dialog"], a[href]:not([href$="/go/cookie"])))' &&
           style==='position: static !important; transform: none !important; width: fit-content !important; margin-inline: auto !important;') ||
           (selector==='body:has(#ya-one-tap-container.visible > iframe[src^="https://autofill.yandex.ru/suggest"]) .sidebar.sidebar_right[style*="sticky"]:has(> .sidebar__inner > .sidebar-footer)' && style==='top: auto !important;'));
-      if (!marketFix && !diskFix && !avitoFix && !habrFix && !e1Fix && !pikabuFix) fail('Review new CSS declarations before enabling them');
+      const rutubeFix=targets.length===1 && targets[0]==='rutube.ru' &&
+        rutubeStyles.has(selector) && rutubeStyles.get(selector)===style;
+      const kinopoiskFix=targets.length===1 && targets[0]==='kinopoisk.ru' &&
+        selector===kinopoiskOverlay && style==='overflow-y: auto !important;';
+      if (!kinopoiskFix && !rutubeFix && !marketFix && !diskFix && !avitoFix && !habrFix && !e1Fix && !pikabuFix) fail('Review new CSS declarations before enabling them');
     }
     for (const domain of targets) {
       const key = domain + '\n' + selector;

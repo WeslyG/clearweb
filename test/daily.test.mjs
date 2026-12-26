@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {checkEngine} from '../src/engine.mjs';
 import {load} from '../src/lists.mjs';
 import {collectSite,chromeQueue,siteVerdict} from '../src/coverage.mjs';
 import {assessRelease,dailySizes,proofKey,linesWithoutEffect} from '../src/release.mjs';
@@ -25,6 +27,25 @@ for (const domain of ['e1.ru','pikabu.ru']) test(domain+' needs the lazy region 
   assert.equal(siteVerdict(site,rows.slice(0,-1),sizes),'incomplete');
   delete rows[1].returnScroll;
   assert.equal(siteVerdict(site,rows,sizes),'incomplete');
+});
+
+test('AdGuard selects every rule on the intended hosts and rejects unsupported states',()=>{
+  const text=readFileSync('filter.txt','utf8');
+  checkEngine(text);
+  assert.throws(()=>checkEngine(text+'\nmarket.ya.ru##input:indeterminate'),/AdGuard skipped/);
+});
+
+test('A short page needs no return trip, a long page must scroll back',()=>{
+  const s=site('rutube.ru');
+  const rows=ok(s,'example');
+  for (const {width} of dailySizes) rows.push({site:s.domain,page:1,width,pos:'late',status:'ok',hits:{}});
+  assert.equal(siteVerdict(s,rows.slice(0,-1),dailySizes),'incomplete');
+  const middle=rows.find(r=>r.pos==='scroll');
+  assert.equal(siteVerdict(s,rows,dailySizes),'ok');
+  delete middle.returnScroll;
+  assert.equal(siteVerdict(s,rows,dailySizes),'incomplete');
+  middle.scroll='edge';
+  assert.equal(siteVerdict(s,rows,dailySizes),'ok');
 });
 
 test('Browser failure is isolated per viewport and never leaks an exception',async()=>{
