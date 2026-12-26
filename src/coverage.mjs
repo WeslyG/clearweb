@@ -64,7 +64,7 @@ export function siteVerdict(site,rows,sizes) {
   for (const {width} of sizes) {
     for (const page of pageIds(site)) {
       const positions=['top','scroll'];
-      if (site.domain==='e1.ru') {
+      if (site.domain==='e1.ru' || site.domain==='pikabu.ru') {
         positions.push('deep');
         const middle=own.find(r=>r.width===width && r.page===page && r.pos==='scroll');
         if (middle?.scroll!=='moved' || middle.returnScroll!=='moved') return 'incomplete';

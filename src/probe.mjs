@@ -46,11 +46,20 @@ function inspect({site,rules,measureUnique=false}) {
     }).length;
   }
   const essential = 'h1,input[type="search"],#header-search,[id^="wishlist-toggle-"],[data-marker="item-title"],[data-ftid="bull_title"],[data-marker="item-view/item-price"],a[href="/my/cart"],[data-auto="cartButton"],.ListingItemTitle__link,.CardTitle,.story__title';
-  // An E1 in-read creative can use an h1 for its own headline. Keep the
-  // article title and all headings outside that specific ad container.
-  const controls=all(site.controls ? essential+','+site.controls : essential).filter(el=>
-    visible(el) && !(site.domain==='e1.ru' &&
-      el.matches('[data-creative^="inread"] [class*="creativeContainer_"] > h1:not([id])')));
+  // Both sites use editorial markup for paid headlines. Only exempt
+  // explicitly labelled feed ads, never a standalone story or its discussion.
+  const controls=all(site.controls ? essential+','+site.controls : essential).filter(el=>{
+    if (!visible(el)) return false;
+    if (site.domain==='e1.ru' &&
+        el.matches('[data-creative^="inread"] [class*="creativeContainer_"] > h1:not([id])')) return false;
+    if (site.domain==='pikabu.ru' && el.matches('.story__title, .story__content, .story__footer')) {
+      const card=el.closest('article.story');
+      if (card?.matches('.stories-feed__container > article.story[data-comments="0"]') &&
+          card.querySelector('.story__header .story__labels > a.story__sponsor') &&
+          card.querySelector('.story__sponsor_disclaimer, .story__advert-info')) return false;
+    }
+    return true;
+  });
   const covered=controls.filter(el=>{
     if (!el.matches('a,button,input,[role="button"]')) return false;
     const {left,top,width,height}=el.getBoundingClientRect();

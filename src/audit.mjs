@@ -62,6 +62,7 @@ async function run(site,viewport,rows,signal) {
           rows.push({...key,status:'unavailable',http:res?.status()});continue;
         }
         const e1=site.domain==='e1.ru';
+        const checkFeed=e1 || site.domain==='pikabu.ru';
         const e1Article=e1 && key.page==='detail';
         const visitUrl=page.url();
         await page.waitForTimeout(2100);
@@ -74,7 +75,7 @@ async function run(site,viewport,rows,signal) {
               unlock.selector,{timeout:1500});
           } catch (e) { if (e.name!=='TimeoutError') throw e }
         }
-        if (e1 && page.url()!==visitUrl) { rows.push({...key,status:'unavailable'});continue }
+        if (checkFeed && page.url()!==visitUrl) { rows.push({...key,status:'unavailable'});continue }
         const a=await compare(page,site,active);
         if (a.status==='unavailable') { rows.push({...key,...a});continue }
         if (e1Article) {
@@ -88,7 +89,7 @@ async function run(site,viewport,rows,signal) {
         }
         if (site.follow?.from===i) detail=await nextPage(page,site);
         let scroll;
-        if (daily || e1) scroll=await scrollWithRules(page,active,1650,1100,e1);
+        if (daily || checkFeed) scroll=await scrollWithRules(page,active,1650,1100,checkFeed);
         else {
           await page.mouse.wheel(0,1650);
           await page.waitForTimeout(1600);
@@ -98,10 +99,11 @@ async function run(site,viewport,rows,signal) {
           : {status:'unavailable'};
         rows.push({...key,pos:'top',...a});
         let lower;
-        if (e1 && b.hits) {
+        if (checkFeed && b.hits) {
           if (scroll==='moved' && page.url()===visitUrl) {
-            // Reach the lazy ad feed on the home page and the lower article slots.
-            const deep=await scrollWithRules(page,active,e1Article ? 10500 : 4800,1800,true);
+            // Check late ad slots and Pikabu's next batch of stories.
+            const distance=e1 ? (e1Article ? 10500 : 4800) : 11000;
+            const deep=await scrollWithRules(page,active,distance,1800,true);
             if (page.url()===visitUrl) {
               lower=withScroll(await compare(page,site,active),deep);
               b.returnScroll=await scrollWithRules(page,active,-16000,1100,true);

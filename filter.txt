@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.11.0
-! TimeUpdated: 2026-12-26T11:16:13Z
+! Version: 1.2.12.0
+! TimeUpdated: 2026-12-26T11:40:20Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -106,11 +106,19 @@ e1.ru#$#main .gridContainer > .gridTwoThirdLaptop:has(+ .inline-adv-slot.gridOne
 e1.ru#$#main .gridContainer > .gridOneThirdLaptop:not(.inline-adv-slot):has(+ .gridOneThirdLaptop + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child, + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child) { grid-column: span 3 !important; }
 e1.ru#$#main .gridContainer > .gridTwoThirdLaptop:has(+ .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child) > div > article { max-width: none !important; }
 !
-! Пикабу. Промокоды и слоты AdFox в шапке, боковой колонке, ленте и у комментариев.
-pikabu.ru##.promocodes-menu
+! Пикабу. Промокоды, AdFox в шапке и отдельные рекламные места вокруг постов.
+pikabu.ru##:is(.promocodes-menu, :is(.page-topic-links > a.page-topic-links__link_promo, .sidebar-footer .sidebar-block-links__col > a)[href^="https://promokod.pikabu.ru/"])
 pikabu.ru##:is(.header_with-ads > .external_branding.ads-placeholder, .sidebar-block.sidebar-block_placeholder, .page-story__before-comments > .ads-under-post, .page-story > .page-story__under-comments.ads-placeholder):has(> [id^="adfox_"]):not(:has(> :not(script, [id^="adfox_"]), nav, form, article))
 pikabu.ru##article.story:has(> .story__main.story__placeholder > [id^="adfox_"]):not(:has(> :not(.story__left, .story__placeholder), .story__title, .story__content, .story__footer, form, video, nav, .comments))
-pikabu.ru##.header-right-menu > a.promo-button:is([href*="//yandex.ru/adfox/"], [href*="//ads.adfox.ru/"])
+pikabu.ru##:is(.header-right-menu > a.promo-button, header.header_with-ads > a:has(> div:only-child)):is([href^="https://yandex.ru/adfox/"], [href^="https://ads.adfox.ru/"], [href^="//yandex.ru/adfox/"], [href^="//ads.adfox.ru/"])
+! Игровая витрина, купоны в ленте и маркированные карточки без обсуждения.
+pikabu.ru##.sidebar__inner > .sidebar-block:has(> .sidebar-block__content:only-child > article.sidebar-game:only-child > a.sidebar-game__link[href^="https://games.pikabu.ru/"]):not(:has(nav, form, video, a[href]:not([href^="https://games.pikabu.ru/"], [href="https://games.pikabu.ru"], [href^="https://games.pikabu.ru?"])))
+pikabu.ru##.stories-feed__container > div[data-v-app]:has(> section:only-child [class*="pkb-coupon-block__host--"]):has(a[href^="https://promokod.pikabu.ru/"]):not(:has(article, nav, form, video, a[href*="/story/"]))
+pikabu.ru##.stories-feed__container > article.story[data-comments="0"]:has(> .story__main > .story__header > .story__labels > a.story__sponsor):has(.story__sponsor_disclaimer, .story__advert-info):not(:has(.story__comments-link, .comments, form, video, .player, nav))
+! Уведомление о cookie остаётся в потоке страницы и не перекрывает меню.
+pikabu.ru#$#body > div:has(> [class*="PopoverBase__popover--"]:only-child [class*="Popover__popover--"] a[href$="/go/cookie"]):has(button):not(:has(form, input, [role="dialog"], a[href]:not([href$="/go/cookie"]))) { position: static !important; transform: none !important; width: fit-content !important; margin-inline: auto !important; }
+! Пока видна подсказка входа, правая колонка прокручивается вместе с лентой.
+pikabu.ru#$#body:has(#ya-one-tap-container.visible > iframe[src^="https://autofill.yandex.ru/suggest"]) .sidebar.sidebar_right[style*="sticky"]:has(> .sidebar__inner > .sidebar-footer) { top: auto !important; }
 !
 ! Ozon и М.Видео. Сезонные рекламные витрины.
 ozon.ru##[data-widget="seasonWidget"]

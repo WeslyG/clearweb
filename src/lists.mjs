@@ -134,7 +134,11 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
         selector==='.tm-page.has-p-shaped:has(> .p-shaped-container > .adfox-banner-background)' &&
         style==='padding-top: 0 !important;';
       const e1Fix=targets.length===1 && targets[0]==='e1.ru' && e1Styles.get(selector)===style && e1Styles.has(selector);
-      if (!marketFix && !diskFix && !avitoFix && !habrFix && !e1Fix) fail('Review new CSS declarations before enabling them');
+      const pikabuFix=targets.length===1 && targets[0]==='pikabu.ru' &&
+        ((selector==='body > div:has(> [class*="PopoverBase__popover--"]:only-child [class*="Popover__popover--"] a[href$="/go/cookie"]):has(button):not(:has(form, input, [role="dialog"], a[href]:not([href$="/go/cookie"])))' &&
+          style==='position: static !important; transform: none !important; width: fit-content !important; margin-inline: auto !important;') ||
+          (selector==='body:has(#ya-one-tap-container.visible > iframe[src^="https://autofill.yandex.ru/suggest"]) .sidebar.sidebar_right[style*="sticky"]:has(> .sidebar__inner > .sidebar-footer)' && style==='top: auto !important;'));
+      if (!marketFix && !diskFix && !avitoFix && !habrFix && !e1Fix && !pikabuFix) fail('Review new CSS declarations before enabling them');
     }
     for (const domain of targets) {
       const key = domain + '\n' + selector;

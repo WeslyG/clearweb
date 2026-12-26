@@ -9,12 +9,13 @@ const {sites,rules}=load();
 const site=domain=>sites.find(s=>s.domain===domain);
 const good=site('pikabu.ru'), bad=site('ozon.ru');
 const ok=(s,id)=>dailySizes.flatMap(({width})=>s.pages.flatMap((_,i)=>
-  (s.follow ? [i+1,'detail'] : [i+1]).flatMap(page=>['top','scroll'].map(pos=>({
+  (s.follow ? [i+1,'detail'] : [i+1]).flatMap(page=>(s.domain==='pikabu.ru'?['top','scroll','deep']:['top','scroll']).map(pos=>({
     site:s.domain,page,width,pos,status:'ok',hits:{[id]:1},unique:{[id]:1},
+    ...(pos==='scroll' && {scroll:'moved',returnScroll:'moved'}),
   })))));
 
-test('E1 needs the lazy region and a working return scroll on every page',()=>{
-  const site={domain:'e1.ru',pages:['https://www.e1.ru/'],follow:{from:0}};
+for (const domain of ['e1.ru','pikabu.ru']) test(domain+' needs the lazy region and a working return scroll on every page',()=>{
+  const site={domain,pages:['https://'+domain+'/'],follow:{from:0}};
   const sizes=[{width:1120}];
   const rows=[1,'detail'].flatMap(page=>['top','scroll','deep'].map(pos=>({
     site:site.domain,width:1120,page,pos,hits:{},status:'ok',

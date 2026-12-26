@@ -250,7 +250,7 @@ test('Pikabu collapses branding without hiding the navigation, story or comments
       assert.equal((await p.locator('header').boundingBox()).height,64);
       assert.equal(await p.locator('.keep:visible').count(),4);
       assert.equal(r.lostControls,0);
-      assert.deepEqual(Object.values(r.unique).sort(),[0,0,1,1]);
+      assert.deepEqual(Object.values(r.unique).filter(Boolean).sort(),[1,1]);
     });
 });
 test('Pikabu only collapses dedicated AdFox slots around stories and comments',async()=>{
@@ -272,7 +272,87 @@ test('Pikabu only collapses dedicated AdFox slots around stories and comments',a
       assert.equal(await p.locator('.target:visible').count(),0);
       assert.equal(await p.locator('.keep:visible').count(),4);
       assert.equal(r.lostControls,0);
-      assert.deepEqual(Object.values(r.unique).sort(),[0,0,1,3]);
+      assert.deepEqual(Object.values(r.unique).filter(Boolean).sort(),[1,3]);
+    });
+});
+
+const pikabuGame='<article class="sidebar-game"><a class="sidebar-game__header" href="https://games.pikabu.ru">Игры</a><a class="sidebar-game__link" href="https://games.pikabu.ru/game/demo">Играть</a></article>';
+const pikabuCoupons='<section><a href="https://promokod.pikabu.ru/">Купоны</a><div class="pkb-coupon-block__host--demo">Скидка</div></section>';
+const pikabuCard=(label,extra='',comments=0)=>`<article class="story" data-comments="${comments}">
+  <div class="story__main"><header class="story__header"><div class="story__labels">${label}</div>
+    <h2 class="story__title">Заголовок</h2></header>
+    <div class="story__content">Текст${extra}</div><div class="story__footer">Поделиться</div>
+  </div></article>`;
+const pikabuSponsor='<a class="story__sponsor">Партнёр</a>';
+const pikabuLabel=pikabuSponsor+'<span class="story__sponsor_disclaimer" hidden>Реклама</span>';
+const pikabuCookie='<div class="PopoverBase__popover--demo"><div class="Popover__popover--demo"><p><a href="/go/cookie">Cookie</a></p><button>Понятно</button></div></div>';
+test('Pikabu keeps individual stories, media, discussions and unmarked cards',async()=>{
+  const discussion='<a href="#comments" class="story__comments-link">Комментарии</a>';
+  await fixture('pikabu.ru',`
+    <div class="page-story__story">${pikabuCard(pikabuLabel)}</div>
+    <div class="stories-feed__container">
+      ${pikabuCard(pikabuLabel)}
+      ${pikabuCard(pikabuSponsor,'<span class="story__advert-info">Уведомление</span>')}
+      ${pikabuCard('')}${pikabuCard(pikabuSponsor)}
+      ${pikabuCard(pikabuLabel,discussion)}${pikabuCard(pikabuLabel,'',3)}
+      ${pikabuCard(pikabuLabel,'<video controls></video>')}
+      ${pikabuCard(pikabuLabel,'<div class="comments">Обсуждение</div>')}
+    </div>`,async(p,r)=>{
+      assert.equal(r.lostControls,0);
+      assert.equal(await p.locator('.page-story__story .story__title:visible').count(),1);
+      assert.equal(await p.locator('.stories-feed__container .story__title:visible').count(),6);
+      assert.equal(await p.locator('.comments:visible,video:visible,.story__comments-link:visible').count(),3);
+      assert.equal(await p.locator('.story').filter({visible:false}).count(),2);
+    });
+});
+test('Pikabu keeps login and sidebar links usable while the one-tap prompt is visible',async()=>{
+  await fixture('pikabu.ru',`
+    <div id="ya-one-tap-container" class="visible"><iframe src="https://autofill.yandex.ru/suggest"></iframe></div>
+    <div class="sidebar sidebar_right" style="position:sticky;top:12px">
+      <aside class="sidebar__inner"><div class="sidebar-footer"><a href="/rules">Правила</a></div></aside>
+    </div>`,async(p,r)=>{
+      assert.equal(r.lostControls,0);
+      assert.equal(await p.locator('iframe').isVisible(),true);
+      assert.equal(await p.locator('.sidebar-footer a').isVisible(),true);
+      const top=()=>p.locator('.sidebar_right').evaluate(n=>getComputedStyle(n).top);
+      assert.equal(await top(),'auto');
+      await p.locator('#ya-one-tap-container').evaluate(n=>n.classList.remove('visible'));
+      assert.equal(await top(),'12px');
+    });
+});
+test('Pikabu preserves other topics, mixed blocks, footer links and cookie choices',async()=>{
+  const coupon='<a href="https://promokod.pikabu.ru/shops/demo">Скидка</a>';
+  await fixture('pikabu.ru',`
+    <header class="header_with-ads">
+      <a href="https://yandex.ru/adfox/example"><div>Баннер</div></a>
+      <a class="keep" href="/"><div>Главная</div></a>
+      <div class="header__main keep">Меню</div>
+    </header>
+    <div class="page-topic-links">
+      <a class="page-topic-links__link_promo" href="https://promokod.pikabu.ru/">Акция</a>
+      <a class="page-topic-links__link_promo keep" href="/themes">Темы</a>
+    </div>
+    <div class="sidebar-footer"><div class="sidebar-block-links__col">${coupon}<a href="/rules" class="keep">Правила</a></div></div>
+    <div class="story__content keep">${coupon}</div>
+    <aside class="sidebar__inner">
+      <div class="sidebar-block"><div class="sidebar-block__content">${pikabuGame}</div></div>
+      <div class="sidebar-block keep"><div class="sidebar-block__content">${pikabuGame}<nav>Меню</nav></div></div>
+    </aside>
+    <div class="stories-feed__container">
+      <div data-v-app>${pikabuCoupons}</div>
+      <div data-v-app class="keep">${pikabuCoupons}<article>Новость</article></div>
+    </div>
+    <div id="notice" style="position:fixed;transform:translate(900px,600px)">${pikabuCookie}</div>
+    <div id="dialog" style="position:fixed">${pikabuCookie.replace('/go/cookie','/other')}</div>`,async(p,r)=>{
+      assert.equal(r.lostControls,0);
+      assert.equal(await p.locator('.keep:visible').count(),7);
+      assert.equal(await p.locator('header a:visible,.page-topic-links a:visible,.sidebar-footer a:visible').count(),3);
+      assert.equal(await p.locator('.story__content a:visible').count(),1);
+      assert.equal(await p.locator('.sidebar-block:visible,[data-v-app]:visible').count(),2);
+      assert.deepEqual(await p.locator('#notice,#dialog').evaluateAll(ns=>ns.map(n=>getComputedStyle(n).position)),['static','fixed']);
+      assert.equal(await p.locator('#notice').evaluate(n=>getComputedStyle(n).transform),'none');
+      assert.equal(r.overflow,0);
+      assert.equal(await p.locator('#notice button:visible').count(),1);
     });
 });
 test('ya.ru keeps search, ordinary feed cards and unrelated prompts',async()=>{
@@ -642,7 +722,9 @@ const fixtures={
       <div id="adfox_top"><div class="adfox-banner-background">Баннер</div></div></div>
       <div class="header-right-menu"><a class="promo-button" href="https://yandex.ru/adfox/example">Акция</a></div>
     </header>
-    <article class="story"><div class="story__main story__placeholder"><div id="adfox_feed">Баннер</div></div></article>`,'<article class="story keep">Пост</article>'],
+    <article class="story"><div class="story__main story__placeholder"><div id="adfox_feed">Баннер</div></div></article>
+    <aside class="sidebar__inner"><div class="sidebar-block"><div class="sidebar-block__content">${pikabuGame}</div></div></aside>
+    <div class="stories-feed__container"><div data-v-app>${pikabuCoupons}</div>${pikabuCard(pikabuLabel)}</div>`,'<article class="story keep">Пост</article>'],
  'ozon.ru':['<div data-widget="seasonWidget">Зима</div>','<div class="keep" data-widget="paginator">Каталог</div>'],
  'mvideo.ru':['<mvid-main-banner>Промо</mvid-main-banner>','<div class="keep">Выбор товара</div>'],
  'ya.ru':[`<a class="post-product-clickout" href="/?erid=a">Реклама</a>
