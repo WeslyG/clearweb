@@ -64,6 +64,11 @@ export function siteVerdict(site,rows,sizes) {
   for (const {width} of sizes) {
     for (const page of pageIds(site)) {
       const positions=['top','scroll'];
+      if (site.domain==='e1.ru') {
+        positions.push('deep');
+        const middle=own.find(r=>r.width===width && r.page===page && r.pos==='scroll');
+        if (middle?.scroll!=='moved' || middle.returnScroll!=='moved') return 'incomplete';
+      }
       if (page===1 && site.recheckHomeSeconds) positions.push('late');
       for (const pos of positions) {
         if (!own.some(r=>r.width===width && r.page===page && r.pos===pos && r.hits)) return 'incomplete';

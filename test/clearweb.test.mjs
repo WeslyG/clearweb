@@ -25,6 +25,111 @@ async function fixture(domain,html,check) {
     await check(page,result,site);
   } finally { await page.close() }
 }
+test('E1 separates partner links, ad units and promotions from the news',async()=>{
+  const img='<img width="52" height="22" alt="Логотип">';
+  const ad='<a href="/promo/?erid=example">'+img+'</a>';
+  const news='<a class="keep" href="/text/news/">Материал</a>';
+  const slot='<div data-creative="sidebar"><div class="creativeBox_demo">Баннер</div></div>';
+  await fixture('e1.ru',`
+    <header><div class="target" data-test="header-adv-logo">${ad}</div>
+      <div data-test="header-adv-logo">${ad}${news}</div></header>
+    <footer><ul class="footerLogos_demo"><li class="target">${ad}</li>
+      <li class="keep"><a href="/">${img}</a></li></ul></footer>
+    <div data-test="themes-line"><div>
+      <div class="target"><div><a href="https://yandex.ru/adfox/demo" target="_blank">Акция</a></div></div>
+      <div><div>${news}</div></div></div></div>
+    <aside><section class="target"><a href="https://love.e1.ru/">Встречи</a><div class="loveBlock_demo">Анкеты</div></section></aside>
+    <div class="target benefitsBlock_demo"><div class="promocodeCardsList_demo"><a href="/kupony/demo" class="promocodeCard_demo">Код</a></div></div>
+    <article><h1 id="article-title" class="keep">Читать</h1>
+      <div data-article-content><p class="keep">Начало</p>
+        <div data-creative="inread-1" class="target"><div class="creativeContainer_demo"><h1>Акция</h1></div></div>
+        <div data-creative="mixed"><div class="creativeBox_demo">${news}<video class="keep" controls></video></div></div>
+      </div><div class="my-8 target">${slot}</div>
+      <div class="keep" data-test="comments-block-title">Комментарии</div>
+    </article>
+    <main><div class="gridContainer">
+      <div class="infinity-feed-rsya_demo target">Объявления</div>
+      <div class="infinity-feed-rsya_demo">${news}</div>
+    </div></main>`,async(p,r)=>{
+      assert.equal(r.lostControls,0);
+      assert.equal(await p.locator('.target:visible').count(),0);
+      assert.equal(await p.locator('.keep:visible').count(),9);
+    });
+});
+
+test('E1 only counts reachable links as available beside the sticky header',async()=>{
+  await fixture('e1.ru',`
+    <header><div class="sticky_demo" style="position:fixed;inset:0 0 auto;height:56px;z-index:1"></div></header>
+    <a href="/text/example/" style="position:absolute;left:0;top:48px;width:180px;height:15px">Новость</a>`,async(p,r,site)=>{
+    const cover=height=>compare(p,site,[{id:'demo',selector:'.sticky_demo',style:'height:'+height+'px',
+      css:'.sticky_demo {height:'+height+'px !important}'}]);
+    assert.equal((await cover(57)).covered,0);
+    const blocked=await cover(75);
+    assert.equal(blocked.covered,1);
+    assert.equal(blocked.status,'review');
+  });
+});
+
+test('E1 uses freed columns, leaves consent available and preserves unrelated popups',async()=>{
+  const slot='<div class="inline-adv-slot gridOneThirdLaptop"><div data-creative="test"><div class="creativeBox_demo">Реклама</div></div></div>';
+  await fixture('e1.ru',`
+    <style>
+      .gridContainer{display:grid;grid-template-columns:repeat(6,100px)}
+      .gridTwoThirdLaptop{grid-column:span 4}.gridOneThirdLaptop{grid-column:span 2}
+      article{max-width:380px}.notify-messages-popups{position:fixed}
+    </style>
+    <main><div class="gridContainer">
+      <div class="gridTwoThirdLaptop"><div><article>Материал</article></div></div>${slot}
+      <div class="gridOneThirdLaptop">Карточка</div><div class="gridOneThirdLaptop">Карточка</div>${slot}
+      <div class="gridOneThirdLaptop">Другое</div>
+    </div></main>
+    <div class="notify-messages-popups"><p><a href="/cookie-policy/">Cookie</a></p><div><button>ОК</button></div></div>
+    <div class="notify-messages-popups" role="alert"><form><button>Войти</button></form></div>`,async(p,r)=>{
+      assert.equal(r.status,'ok');
+      assert.deepEqual(await p.locator('article,.gridOneThirdLaptop:visible').evaluateAll(els=>els.map(e=>e.offsetWidth)),[600,300,300,200]);
+      assert.deepEqual(await p.locator('.notify-messages-popups').evaluateAll(els=>els.map(e=>getComputedStyle(e).position)),['static','fixed']);
+      assert.equal(await p.locator('.notify-messages-popups button:visible').count(),2);
+    });
+});
+
+test('E1 suppresses the ad before its timer ends, restores scrolling and respects real modals',async()=>{
+  const page=await browser.newPage();
+  try {
+    const active=rulesForHost(rules,'e1.ru');
+    const site=sites.find(s=>s.domain==='e1.ru');
+    await page.setContent(`
+      <body style="overflow: hidden; min-height: 3200px">
+      <main data-page><div data-creative="fullscreen"></div><div data-creative="flyroll"></div></main>
+      <article><h1 id="article-title">Заголовок</h1>${'Текст '.repeat(30)}</article>
+      <div class="csr-uniq-demo" style="position:fixed;inset:0">
+        <div class="csr-uniq-demo" id="faDemo"><div></div><div class="csr-uniq-demo"></div></div>
+      </div>
+      <div id="moevideo"></div><dialog>Настройки</dialog></body>`);
+    await page.evaluate(()=>{
+      const timer=document.querySelector('#faDemo > div').attachShadow({mode:'closed'});
+      timer.innerHTML='<div data-fullscreen-element="close-timer">5</div>';
+      document.querySelector('#moevideo').attachShadow({mode:'open'}).innerHTML='<iframe style="position:fixed;bottom:0"></iframe>';
+      document.body.addEventListener('click',()=>document.body.dataset.clicked='yes');
+    });
+    const result=await compare(page,site,active);
+    assert.equal(result.status,'ok');
+    assert.equal(result.signalsBefore,1);
+    assert.equal(result.signalsAfter,0);
+    assert.equal(await scrollWithRules(page,active,500,0,true),'moved');
+    assert.equal(await scrollWithRules(page,active,-500,0,true),'moved');
+    await page.addStyleTag({content:active.map(r=>r.css).join('\n')});
+    assert.equal(await page.locator('body > .csr-uniq-demo').isVisible(),false);
+    assert.equal(await page.locator('body').getAttribute('data-clicked'),null);
+    await page.locator('dialog').evaluate(el=>el.showModal());
+    assert.equal(await page.locator('dialog').isVisible(),true);
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.body).overflowY),'hidden');
+    await page.locator('dialog').evaluate(el=>el.close());
+    await page.locator('[data-creative="fullscreen"]').evaluate(el=>el.remove());
+    assert.equal(await page.locator('body > .csr-uniq-demo').isVisible(),true);
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.body).overflowY),'hidden');
+  } finally {await page.close()}
+});
+
 test('Kommersant keeps navigation, news, mixed banners and unmarked partner links',async()=>{
   const banner='<div class="adv_banner" data-adfox-area-id="sample"><div class="bw-slot">Баннер</div></div>';
   const logo='<img class="k-footer__partner-logo" alt="Партнёр" width="60" height="30">';
@@ -1185,10 +1290,13 @@ test('Maps: preserve promoted places, pins and routes while removing only the ad
 });
 
 test('Audit keeps checking signals on sites with no CSS rules',async()=>{
-  await fixture('e1.ru','<div>Реклама</div>',async(p,r)=>{
+  await fixture('e1.ru','<div>Реклама</div>',async(p,r,site)=>{
     assert.equal(r.status,'review');
     assert.equal(r.signalsAfter,1);
-    assert.deepEqual(r.hits,{});
+    const noRules=await compare(p,site,[]);
+    assert.equal(noRules.status,'review');
+    assert.equal(noRules.signalsAfter,1);
+    assert.deepEqual(noRules.hits,{});
   });
 });
 

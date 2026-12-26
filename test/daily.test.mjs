@@ -13,6 +13,19 @@ const ok=(s,id)=>dailySizes.flatMap(({width})=>s.pages.flatMap((_,i)=>
     site:s.domain,page,width,pos,status:'ok',hits:{[id]:1},unique:{[id]:1},
   })))));
 
+test('E1 needs the lazy region and a working return scroll on every page',()=>{
+  const site={domain:'e1.ru',pages:['https://www.e1.ru/'],follow:{from:0}};
+  const sizes=[{width:1120}];
+  const rows=[1,'detail'].flatMap(page=>['top','scroll','deep'].map(pos=>({
+    site:site.domain,width:1120,page,pos,hits:{},status:'ok',
+    ...(pos==='scroll' && {scroll:'moved',returnScroll:'moved'}),
+  })));
+  assert.equal(siteVerdict(site,rows,sizes),'ok');
+  assert.equal(siteVerdict(site,rows.slice(0,-1),sizes),'incomplete');
+  delete rows[1].returnScroll;
+  assert.equal(siteVerdict(site,rows,sizes),'incomplete');
+});
+
 test('Browser failure is isolated per viewport and never leaks an exception',async()=>{
   const results=await collectSite(bad,dailySizes,async(s,size,rows)=>{
     if (size.width===1500) throw Error('private payload');

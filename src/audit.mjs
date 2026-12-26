@@ -61,34 +61,34 @@ async function run(site,viewport,rows,signal) {
         if (!res?.ok() || !validDestination(site,page.url())) {
           rows.push({...key,status:'unavailable',http:res?.status()});continue;
         }
-        const e1Article=site.domain==='e1.ru' && key.page==='detail';
-        const articleUrl=e1Article ? page.url() : undefined;
-        const sampleAt=Date.now()+2100;
-        // Notice the E1 lock as soon as the article appears. Keep the usual
-        // settling time for the actual measurements, including ad-free visits.
-        if (e1Article) {
-          try {
-            await page.waitForFunction(()=>document.querySelector('h1')?.offsetHeight &&
-              getComputedStyle(document.body).overflowY==='hidden',null,{timeout:2100});
-          } catch (e) { if (e.name!=='TimeoutError') throw e }
-        } else await page.waitForTimeout(2100);
+        const e1=site.domain==='e1.ru';
+        const e1Article=e1 && key.page==='detail';
+        const visitUrl=page.url();
+        await page.waitForTimeout(2100);
         const active=rulesForHost(rules,new URL(page.url()).hostname);
-        // Compare checks for a challenge before any E1-only interaction.
-        let a=await compare(page,site,active);
+        const unlock=e1Article && active.find(r=>r.style?.startsWith('overflow-y:'));
+        if (unlock) {
+          // The lock and the overlay may appear in separate frames.
+          try {
+            await page.waitForFunction(sel=>document.querySelector(sel)!==null,
+              unlock.selector,{timeout:1500});
+          } catch (e) { if (e.name!=='TimeoutError') throw e }
+        }
+        if (e1 && page.url()!==visitUrl) { rows.push({...key,status:'unavailable'});continue }
+        const a=await compare(page,site,active);
         if (a.status==='unavailable') { rows.push({...key,...a});continue }
         if (e1Article) {
-          if (page.url()!==articleUrl) { rows.push({...key,status:'unavailable'});continue }
-          key.e1Ad=await closeE1Ad(page);
-          const remaining=sampleAt-Date.now();
-          if (remaining>0) await page.waitForTimeout(remaining);
-          if (page.url()!==articleUrl) { rows.push({...key,status:'unavailable'});continue }
-          a=await compare(page,site,active);
-          if (a.status==='unavailable') { rows.push({...key,...a});continue }
-          if (['unresolved','skipped'].includes(key.e1Ad) && a.status==='ok') a.status='review';
+          // A fallback click must never count as success for the subscription.
+          const hidden=active.find(r=>!r.style && r.selector.includes('[data-creative="fullscreen"]'));
+          if (a.unique[hidden?.id] && a.styleEffects[unlock?.id] && !a.locked) key.e1Ad='filtered';
+          else {
+            key.e1Ad=await closeE1Ad(page);
+            if (key.e1Ad!=='absent' && a.status==='ok') a.status='review';
+          }
         }
         if (site.follow?.from===i) detail=await nextPage(page,site);
         let scroll;
-        if (daily || e1Article) scroll=await scrollWithRules(page,active,1650,1100,e1Article);
+        if (daily || e1) scroll=await scrollWithRules(page,active,1650,1100,e1);
         else {
           await page.mouse.wheel(0,1650);
           await page.waitForTimeout(1600);
@@ -96,13 +96,23 @@ async function run(site,viewport,rows,signal) {
         const b=validDestination(site,page.url())
           ? withScroll(await compare(page,site,rulesForHost(rules,new URL(page.url()).hostname)),scroll)
           : {status:'unavailable'};
-        if (e1Article && b.hits) {
-          if (scroll==='moved') b.returnScroll=await scrollWithRules(page,active,-1650,1100,true);
+        rows.push({...key,pos:'top',...a});
+        let lower;
+        if (e1 && b.hits) {
+          if (scroll==='moved' && page.url()===visitUrl) {
+            // Reach the lazy ad feed on the home page and the lower article slots.
+            const deep=await scrollWithRules(page,active,e1Article ? 10500 : 4800,1800,true);
+            if (page.url()===visitUrl) {
+              lower=withScroll(await compare(page,site,active),deep);
+              b.returnScroll=await scrollWithRules(page,active,-16000,1100,true);
+            }
+          }
           if (b.returnScroll==='blocked') b.status='regression';
           if (b.returnScroll!=='moved' && b.status==='ok') b.status='review';
-          if (page.url()!==articleUrl) b.status='unavailable';
+          if (page.url()!==visitUrl) b.status='unavailable';
         }
-        for (const [pos,x] of [['top',a],['scroll',b]]) rows.push({...key,pos,...x});
+        rows.push({...key,pos:'scroll',...b});
+        if (lower) rows.push({...key,pos:'deep',...lower});
         if (i===0 && site.recheckHomeSeconds && b.status!=='unavailable') {
           let back;
           if (daily) back=await scrollWithRules(page,active,-1650,site.recheckHomeSeconds*1000);

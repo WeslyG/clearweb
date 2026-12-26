@@ -5,6 +5,10 @@ function inspect({site,rules,measureUnique=false}) {
   const visible = el => {
     if (!el || !el.checkVisibility({opacityProperty:true, visibilityProperty:true})) return false;
     const r = el.getBoundingClientRect();
+    // The E1 floating player has a zero-height host. Its visible frame is
+    // positioned independently in the open shadow root.
+    if (site.domain==='e1.ru' && el.matches('body > #moevideo:empty') && el.shadowRoot)
+      return [...el.shadowRoot.querySelectorAll('iframe')].some(visible);
     return r.width > 1 && r.height > 1;
   };
   const all = s => [...document.querySelectorAll(s)];
@@ -42,14 +46,30 @@ function inspect({site,rules,measureUnique=false}) {
     }).length;
   }
   const essential = 'h1,input[type="search"],#header-search,[id^="wishlist-toggle-"],[data-marker="item-title"],[data-ftid="bull_title"],[data-marker="item-view/item-price"],a[href="/my/cart"],[data-auto="cartButton"],.ListingItemTitle__link,.CardTitle,.story__title';
-  const controls=all(site.controls ? essential+','+site.controls : essential).filter(visible);
+  // An E1 in-read creative can use an h1 for its own headline. Keep the
+  // article title and all headings outside that specific ad container.
+  const controls=all(site.controls ? essential+','+site.controls : essential).filter(el=>
+    visible(el) && !(site.domain==='e1.ru' &&
+      el.matches('[data-creative^="inread"] [class*="creativeContainer_"] > h1:not([id])')));
   const covered=controls.filter(el=>{
     if (!el.matches('a,button,input,[role="button"]')) return false;
     const {left,top,width,height}=el.getBoundingClientRect();
     const x=left+width/2, y=top+height/2;
     if (x<0 || x>=innerWidth || y<0 || y>=innerHeight) return false;
     const hit=document.elementFromPoint(x,y);
-    return hit && !el.contains(hit) && !hit.contains(el);
+    if (!hit || el.contains(hit) || hit.contains(el)) return false;
+    if (site.domain==='e1.ru' && el.matches('a[href*="/text/"]')) {
+      // The headline is also a link over the clickable image on the same card.
+      if (hit.closest('a')?.href===el.href) return false;
+      // A partially scrolled link may still be actionable below the sticky bar.
+      const bar=hit.closest('header [class*="sticky_"]');
+      if (bar) {
+        const edge=bar.getBoundingClientRect().bottom;
+        const bottom=Math.min(top+height,innerHeight);
+        if (bottom-edge>=4 && el.contains(document.elementFromPoint(x,(edge+bottom)/2))) return false;
+      }
+    }
+    return true;
   }).length;
   return {blocked:!!blocked,hits,unique,signals:candidates.size,
     signalCounts:{labels:markers.length,site:matches.slice(0,-2).map(m=>m.length),erid:matches.at(-2).length,frames:matches.at(-1).length},

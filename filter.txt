@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.10.0
-! TimeUpdated: 2026-12-26T09:54:05Z
+! Version: 1.2.11.0
+! TimeUpdated: 2026-12-26T11:16:13Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -85,6 +85,26 @@ avito.ru##[data-marker="promo-widget"]:has([data-marker="search-widget/vertical-
 avito.ru#?#[data-marker="profile-sidebar"] a.js-sidebar-menu-list-item-link + div:last-child:not([role]):not(:has(*)):contains(/^Новое$/)
 ! Авито. Метка внутри ссылки в меню под аватаром в обеих версиях шапки.
 avito.ru#?#[data-marker="header/tooltip-list-item"] > a > span > div:only-child:not([role]):has(> span:only-child:not([role])):not(:has(> span > *)):contains(/^Новое$/)
+!
+! Е1. Рекламный логотип, ссылка AdFox, отдельные места в ленте и статьях.
+! Уведомление о cookie остаётся внизу страницы и не перекрывает ссылки.
+e1.ru#$#.notify-messages-popups:has(p > a[href="/cookie-policy/"]):has(button:only-child):not(:has(form, input, [role="dialog"], a[href]:not([href="/cookie-policy/"]))) { position: static !important; }
+e1.ru##:is(header [data-test="header-adv-logo"], footer [class*="footerLogos_"] > li):has(a:is([href*="?erid=" i], [href*="&erid=" i]) img):not(:has(nav, form, button, a:nth-of-type(2)))
+e1.ru##[data-test="themes-line"] > div > div:has(> div:only-child > a[href^="https://yandex.ru/adfox/"][target="_blank"]:only-child):not(:has(button, input, nav, a[href*="/text/"]))
+e1.ru##:is(.inline-adv-slot, [class*="advWrapper_"], article > .my-8):has(> div[data-creative]:only-child [class^="creative"]):not(:has(article, nav, form, a[href*="/text/"], video[controls], #article-title, [data-test="comments-block-title"]))
+e1.ru##div[data-creative]:not(:is(.inline-adv-slot, [class*="advWrapper_"], article > .my-8) > :only-child):not([data-creative] [data-creative]):has([class^="creative"]):not(:has(article, nav, form, a[href*="/text/"], video[controls], #article-title, [data-test="comments-block-title"]))
+! Промокоды, знакомства и рекламная лента после новостей.
+e1.ru##[class*="benefitsBlock_"]:has(> [class*="promocodeCardsList_"] [class*="promocodeCard_"]):not(:has(article, nav, form, video, a[href]:not([href^="/kupony/"])))
+e1.ru##:is(.gridContainer, [class*="articleBottom_"], aside) section:has(> a[href^="https://love.e1.ru/"] + [class*="loveBlock_"]):not(:has(article, nav, form, video, a[href]:not([href^="https://love.e1.ru/"])))
+e1.ru##main .gridContainer > [class*="infinity-feed-rsya_"]:not(:has(article, h1, form, nav, a[href*="/text/"], video[controls]))
+! Полноэкранная реклама, блокировка прокрутки и плавающие баннеры.
+e1.ru##body:has([data-page] > [data-creative="fullscreen"]) > div[class^="csr-uniq"]:has(> div[id^="fa"][class^="csr-uniq"]:only-child > div:empty:not([class]):first-child + div[class^="csr-uniq"]:empty:last-child):not(:has(a, button, form, input, video, dialog, [role="dialog"]))
+e1.ru#$#body[style*="overflow: hidden"]:has([data-page] > [data-creative="fullscreen"]):has(> div[class^="csr-uniq"] > div[id^="fa"][class^="csr-uniq"]:only-child > div:empty:not([class]):first-child + div[class^="csr-uniq"]:empty:last-child):not(:has(dialog[open], [aria-modal="true"], [role="dialog"]:not([hidden]), > div[class^="csr-uniq"] :is(a, button, form, input, video))) { overflow-y: auto !important; }
+e1.ru##body:has([data-creative="flyroll"]) > :is(div#moevideo:empty, div[class^="csr-uniq"]:has(> div[id^="fa"][class^="csr-uniq"]:only-child > div:only-child :is(iframe[marginwidth][marginheight][frameborder]:not([src]), a[data-asset-click])):not(:has(article, nav, form, video[controls], input, [role="dialog"])))
+! Восстанавливаем ширину новостей и двух соседних карточек после скрытия рекламы.
+e1.ru#$#main .gridContainer > .gridTwoThirdLaptop:has(+ .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child) { grid-column: 1 / -1 !important; }
+e1.ru#$#main .gridContainer > .gridOneThirdLaptop:not(.inline-adv-slot):has(+ .gridOneThirdLaptop + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child, + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child) { grid-column: span 3 !important; }
+e1.ru#$#main .gridContainer > .gridTwoThirdLaptop:has(+ .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child) > div > article { max-width: none !important; }
 !
 ! Пикабу. Промокоды и слоты AdFox в шапке, боковой колонке, ленте и у комментариев.
 pikabu.ru##.promocodes-menu

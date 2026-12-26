@@ -35,6 +35,15 @@ const avitoStyles=new Map([
     'display: grid !important; max-width: none !important; grid-template-rows: none !important;'],
 ]);
 
+// E1 corrections apply only to the cookie notice, ad overlay and affected news rows.
+const e1Styles=new Map([
+  ['.notify-messages-popups:has(p > a[href="/cookie-policy/"]):has(button:only-child):not(:has(form, input, [role="dialog"], a[href]:not([href="/cookie-policy/"])))','position: static !important;'],
+  ['body[style*="overflow: hidden"]:has([data-page] > [data-creative="fullscreen"]):has(> div[class^="csr-uniq"] > div[id^="fa"][class^="csr-uniq"]:only-child > div:empty:not([class]):first-child + div[class^="csr-uniq"]:empty:last-child):not(:has(dialog[open], [aria-modal="true"], [role="dialog"]:not([hidden]), > div[class^="csr-uniq"] :is(a, button, form, input, video)))','overflow-y: auto !important;'],
+  ['main .gridContainer > .gridTwoThirdLaptop:has(+ .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child)','grid-column: 1 / -1 !important;'],
+  ['main .gridContainer > .gridOneThirdLaptop:not(.inline-adv-slot):has(+ .gridOneThirdLaptop + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child, + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child)','grid-column: span 3 !important;'],
+  ['main .gridContainer > .gridTwoThirdLaptop:has(+ .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child) > div > article','max-width: none !important;'],
+]);
+
 export function publicUrl(url, site) {
   const u = new URL(url);
   const foodSearch = ['eda.yandex.ru','eda.yandex'].includes(u.hostname) && u.pathname==='/search';
@@ -124,7 +133,8 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
       const habrFix=targets.length===1 && targets[0]==='habr.com' &&
         selector==='.tm-page.has-p-shaped:has(> .p-shaped-container > .adfox-banner-background)' &&
         style==='padding-top: 0 !important;';
-      if (!marketFix && !diskFix && !avitoFix && !habrFix) fail('Review new CSS declarations before enabling them');
+      const e1Fix=targets.length===1 && targets[0]==='e1.ru' && e1Styles.get(selector)===style && e1Styles.has(selector);
+      if (!marketFix && !diskFix && !avitoFix && !habrFix && !e1Fix) fail('Review new CSS declarations before enabling them');
     }
     for (const domain of targets) {
       const key = domain + '\n' + selector;
