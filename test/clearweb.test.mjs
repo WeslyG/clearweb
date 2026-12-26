@@ -39,6 +39,116 @@ test('OK hides a loaded anonymous promotion without touching login or search',as
   });
 });
 
+test('Ozon hides the bank offer, seasonal panel and countdown without a gap above the price',async()=>{
+  await fixture('ozon.ru',`<style>
+    [data-widget="horizontalMenu"]{display:flex;gap:12px;list-style:none;padding:0}
+    .product{display:grid;grid-template-columns:minmax(320px,1fr) 320px 388px;gap:12px}
+    [data-widget="webPdpGrid"]{display:flex;flex-direction:column;gap:4px}
+    [data-widget="bigPromoPDP"]{display:flex;height:56px;justify-content:space-between}
+    [data-widget="separator"]{height:8px}
+    [data-widget="webSale"]{display:grid;gap:12px;padding:20px}
+    [data-widget="webGallery"] img{width:260px;height:270px;display:block;background:#eee}
+  </style>
+  <header data-widget="header">
+    <a href="/highlight/season/"><img alt="Ozon"></a>
+    <span data-widget="catalogMenu"><button>Каталог</button></span>
+    <span data-widget="searchBarDesktop"><input name="text" placeholder="Искать на Ozon"></span>
+    <a data-widget="headerIcon" href="/cart">Корзина</a>
+    <ul data-widget="horizontalMenu">
+      <li><a href="/fintech/signin">Ozon Банк</a></li>
+      <li><a href="/category/elektronika-15500/">Электроника</a></li>
+      <li><a href="https://www.ozon.ru/highlight/ozon-bank-example/">Товары за 1₽</a></li>
+      <li><a href="/landing/giftcertificates/">Сертификаты</a></li>
+    </ul>
+  </header>
+  <div data-widget="seasonWidget"><a href="/highlight/season/">Сезон</a></div>
+  <div class="product">
+    <div data-widget="webGallery"><img alt="Фото 1"><button onclick="this.previousElementSibling.alt='Фото 2'">Второе фото</button></div>
+    <div data-widget="webProductHeading">Гарнитура</div>
+    <div data-widget="webPdpGrid">
+      <div data-widget="bigPromoPDP"><a href="/highlight/example/">Распродажа</a><a href="/highlight/example/">Остался день</a></div>
+      <div data-widget="separator"></div>
+      <div data-widget="webSale">
+        <div data-widget="webPrice"><ins>900 ₽</ins> <del>1200 ₽</del></div>
+        <div data-widget="webInstallmentPurchase">Частями</div>
+        <div data-widget="webAddToCart"><button>В корзину</button></div>
+        <div data-widget="webAddToFavorite"><button>В избранное</button></div>
+      </div>
+    </div>
+  </div>
+  <div data-widget="webListReviews">Отзывы</div>`,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.deepEqual(Object.values(r.unique).sort(),[1,1,2]);
+    assert.deepEqual([r.signalsAfter,r.lostControls,r.lostPreserved,r.overflow,r.covered],[0,0,0,0,0]);
+    const grid=p.locator('[data-widget="webPdpGrid"]');
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:width===1500?1000:810});
+      assert.equal(await p.locator('[data-widget="horizontalMenu"] li:visible').count(),3);
+      assert.equal(await p.locator('header img:visible, header input:visible, header a:visible').count(),7);
+      assert.equal(await grid.locator(':scope > :visible').count(),1);
+      assert.equal((await grid.boundingBox()).y,(await grid.locator('[data-widget="webSale"]').boundingBox()).y);
+      assert.equal(await grid.locator('ins:visible, del:visible, [data-widget="webInstallmentPurchase"]:visible').count(),3);
+      await p.getByRole('button',{name:'Второе фото'}).click();
+      assert.ok(await p.getByAltText('Фото 2').isVisible());
+      for (const name of ['В корзину','В избранное','Каталог'])
+        await p.getByRole('button',{name}).click({trial:true});
+      for (const delta of [700,-700]) assert.equal(await scrollWithRules(p,[],delta,0,true,32),'moved');
+    }
+    const banner=grid.locator('[data-widget="bigPromoPDP"]');
+    const spacer=grid.locator('[data-widget="separator"]');
+    await banner.evaluate(e=>e.replaceWith(e.cloneNode(true)));
+    assert.equal(await banner.isVisible(),false);
+    await spacer.evaluate(e=>e.textContent='Доставка');
+    assert.ok(await spacer.isVisible());
+    await spacer.evaluate(e=>e.textContent='');
+    for (const extra of ['<input type="checkbox">','<a href="/product/demo-1/">Товар</a>',
+      '<button>Купить</button>','<div data-widget="webPrice">Цена</div>']) {
+      await banner.evaluate((el,html)=>el.insertAdjacentHTML('beforeend',html),extra);
+      assert.ok(await banner.isVisible());
+      assert.ok(await spacer.isVisible());
+      await banner.evaluate(el=>el.lastElementChild.remove());
+    }
+    await banner.locator('a').first().evaluate(el=>el.innerHTML='<ins>Цена</ins>');
+    assert.ok(await banner.isVisible());
+    await p.locator('header li').nth(2).evaluate(el=>el.insertAdjacentHTML('beforeend','<a href="/cart">Заказ</a>'));
+    assert.ok(await p.getByText('Заказ',{exact:true}).isVisible());
+  });
+});
+
+test('Ozon follows a public tile, never a banner product, and keeps the loaded catalog and filters',async()=>{
+  const tile='<article class="tile-root"><a href="https://www.ozon.ru/product/demo-123/?ref=sample#reviews"><img alt="Фото">Гарнитура</a><span>900 ₽</span><button>В корзину</button></article>';
+  await fixture('ozon.ru',`<style>
+    [data-widget="tileGridDesktop"]{display:grid;grid-template-columns:repeat(4,1fr)}
+    .tile-root{min-height:450px}
+    </style>
+    <div data-widget="advBanner"><a href="https://www.ozon.ru/product/ad-1/">Баннер</a><span>Реклама</span></div>
+    <div data-widget="filtersDesktop"><input type="checkbox" aria-label="Доставка"></div>
+    <div data-widget="searchResultsSort"><input value="Популярные"></div>
+    <div data-widget="tileGridDesktop">${tile.repeat(16)}</div>`,async(p,r,s)=>{
+    assert.equal(r.status,'review');
+    assert.equal(r.unresolved.labels,1);
+    assert.equal(r.lostControls,0);
+    assert.equal(r.lostPreserved,0);
+    assert.equal(await nextPage(p,s),'https://www.ozon.ru/product/demo-123/');
+    // The Russian AdGuard filter already hides the dedicated carousel.
+    await p.addStyleTag({content:'div[data-widget="advBanner"]{display:none!important}'});
+    assert.equal((await compare(p,s,[])).status,'ok');
+    await p.getByRole('checkbox').check();
+    await p.evaluate(()=>{
+      const grid=document.querySelector('[data-widget="tileGridDesktop"]');
+      addEventListener('scroll',()=>grid.append(...grid.cloneNode(true).children),{once:true});
+    });
+    assert.equal(await scrollWithRules(p,[],3000,0,true),'moved');
+    for (const selector of ['a','img','span','button'])
+      assert.equal(await p.locator('.tile-root '+selector+':visible').count(),32);
+    assert.equal(await scrollWithRules(p,[],-3000,0,true),'moved');
+    assert.ok(await p.getByRole('checkbox').isChecked());
+    await p.locator('.tile-root a').evaluateAll(links=>links.forEach((a,i)=>a.href=i%2 ?
+      'https://www.ozon.ru/product/demo-123/reviews/' : 'https://other.example/product/demo-123/'));
+    assert.equal(await nextPage(p,s),undefined);
+  });
+});
+
 test('Wildberries hides a single gallery promotion, including on rerender, without moving the product',async()=>{
   await fixture('wildberries.ru',`<style>
   .product-page{display:flex;gap:16px}
@@ -1265,7 +1375,6 @@ const fixtures={
     <article class="story"><div class="story__main story__placeholder"><div id="adfox_feed">Баннер</div></div></article>
     <aside class="sidebar__inner"><div class="sidebar-block"><div class="sidebar-block__content">${pikabuGame}</div></div></aside>
     <div class="stories-feed__container"><div data-v-app>${pikabuCoupons}</div></div>`,'<article class="story keep">Пост</article>'],
- 'ozon.ru':['<div data-widget="seasonWidget">Зима</div>','<div class="keep" data-widget="paginator">Каталог</div>'],
  'mvideo.ru':['<mvid-main-banner>Промо</mvid-main-banner>','<div class="keep">Выбор товара</div>'],
  'ya.ru':[`<a class="post-product-clickout" href="/?erid=a">Реклама</a>
     <div class="main-home-banner__wrapper"><div class="main-home-banner"><span class="banner-tgo__mark">Реклама</span></div></div>

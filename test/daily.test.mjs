@@ -3,18 +3,18 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {checkEngine} from '../src/engine.mjs';
 import {load} from '../src/lists.mjs';
-import {collectSite,chromeQueue,siteVerdict} from '../src/coverage.mjs';
+import {collectSite,chromeQueue,pageIds,siteVerdict} from '../src/coverage.mjs';
 import {assessRelease,dailySizes,proofKey,linesWithoutEffect} from '../src/release.mjs';
 import {checkBudget,limits} from '../src/budget.mjs';
 
 const {sites,rules}=load();
 const site=domain=>sites.find(s=>s.domain===domain);
 const good=site('pikabu.ru'), bad=site('ozon.ru');
-const ok=(s,id)=>dailySizes.flatMap(({width})=>s.pages.flatMap((_,i)=>
-  (s.follow ? [i+1,'detail'] : [i+1]).flatMap(page=>(s.domain==='pikabu.ru'?['top','scroll','deep']:['top','scroll']).map(pos=>({
+const ok=(s,id)=>dailySizes.flatMap(({width})=>pageIds(s).flatMap(page=>
+  (s.domain==='pikabu.ru'?['top','scroll','deep']:['top','scroll']).map(pos=>({
     site:s.domain,page,width,pos,status:'ok',hits:{[id]:1},unique:{[id]:1},
     ...(pos==='scroll' && {scroll:'moved',returnScroll:'moved'}),
-  })))));
+  }))));
 
 for (const domain of ['e1.ru','pikabu.ru']) test(domain+' needs the lazy region and a working return scroll on every page',()=>{
   const site={domain,pages:['https://'+domain+'/'],follow:{from:0}};
@@ -48,14 +48,20 @@ test('A short page needs no return trip, a long page must scroll back',()=>{
   assert.equal(siteVerdict(s,rows,dailySizes),'ok');
 });
 
+function assertOzonRecovery(rows,failure) {
+  const pages=[1,2,3,'detail'];
+  assert.deepEqual(rows.map(r=>[r.width,r.page,r.status,r.pos]),[
+    ...pages.map(page=>[1500,page,failure,undefined]),
+    ...pages.flatMap(page=>['top','scroll'].map(pos=>[1120,page,'ok',pos])),
+  ]);
+}
+
 test('Browser failure is isolated per viewport and never leaks an exception',async()=>{
   const results=await collectSite(bad,dailySizes,async(s,size,rows)=>{
     if (size.width===1500) throw Error('private payload');
     rows.push(...ok(s,'a').filter(r=>r.width===size.width));
   });
-  assert.equal(results.length,3);
-  assert.equal(results[0].status,'error');
-  assert.equal(results[1].status,'ok');
+  assertOzonRecovery(results,'error');
   assert.ok(!JSON.stringify(results).includes('private payload'));
   assert.equal(siteVerdict(bad,results,dailySizes),'incomplete');
   const other=await collectSite(good,dailySizes,async(s,size,rows)=>{
@@ -74,7 +80,7 @@ test('A hung viewport times out and the second width is still sampled',async()=>
     result.push(...ok(s,'b').filter(r=>r.width===size.width));
   },30);
   assert.ok(closed);
-  assert.deepEqual(rows.map(r=>r.status),['timeout','ok','ok']);
+  assertOzonRecovery(rows,'timeout');
 });
 
 test('Chrome queue prioritizes both Market hosts and auto.ru, deduplicates pages and skips private services',()=>{

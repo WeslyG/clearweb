@@ -63,6 +63,7 @@ async function run(site,viewport,rows,signal) {
         }
         const e1=site.domain==='e1.ru';
         const wb=site.domain==='wildberries.ru';
+        const ozon=site.domain==='ozon.ru';
         const checkFeed=e1 || site.domain==='pikabu.ru';
         const e1Article=e1 && key.page==='detail';
         const visitUrl=page.url();
@@ -71,6 +72,11 @@ async function run(site,viewport,rows,signal) {
         await page.waitForTimeout(foodHome ? 9500 : site.domain==='rutube.ru' ? 5000 : 2100);
         if (wb) {
           const ready=key.page==='detail' ? '.product-page [class*="productTitle--"]' : 'article.product-card a.j-card-link';
+          await page.locator(ready).first().waitFor({state:'visible',timeout:6500});
+        }
+        if (ozon) {
+          // A banner may link to a product before any actual tiles are available.
+          const ready=key.page==='detail' ? '[data-widget="webPrice"]' : site.follow.link;
           await page.locator(ready).first().waitFor({state:'visible',timeout:6500});
         }
         const active=rulesForHost(rules,new URL(page.url()).hostname);
@@ -97,13 +103,14 @@ async function run(site,viewport,rows,signal) {
         if (site.follow?.from===i) detail=await nextPage(page,site);
         // The decorative background behind OK's form is clipped, not a list.
         const dns=site.domain==='dns-shop.ru';
-        const documentOnly=checkFeed || site.domain==='ok.ru' || dns || wb;
+        const store=dns || wb || ozon;
+        const documentOnly=checkFeed || site.domain==='ok.ru' || store;
         // The product gallery consumes wheel input. Use the page gutter in both directions.
-        const wheelX=(dns || wb) && key.page==='detail' ? Math.floor(viewport.width/30) : undefined;
-        // Reach the next batch of products below the first screenfuls on WB.
-        const delta=wb && key.page!=='detail' ? 5000 : 1650;
+        const wheelX=store && key.page==='detail' ? Math.floor(viewport.width/30) : undefined;
+        // Reach the next batch of products in the listing.
+        const delta=key.page==='detail' ? 1650 : wb ? 5000 : ozon ? 3000 : 1650;
         let scroll;
-        if (daily || checkFeed || dns || wb) scroll=await scrollWithRules(page,active,delta,1100,documentOnly,wheelX);
+        if (daily || checkFeed || store) scroll=await scrollWithRules(page,active,delta,1100,documentOnly,wheelX);
         else {
           await page.mouse.wheel(0,1650);
           await page.waitForTimeout(1600);

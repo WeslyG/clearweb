@@ -119,8 +119,12 @@ pikabu.ru#$#body > div:has(> [class*="PopoverBase__popover--"]:only-child [class
 ! Пока видна подсказка входа, правая колонка прокручивается вместе с лентой.
 pikabu.ru#$#body:has(#ya-one-tap-container.visible > iframe[src^="https://autofill.yandex.ru/suggest"]) .sidebar.sidebar_right[style*="sticky"]:has(> .sidebar__inner > .sidebar-footer) { top: auto !important; }
 !
-! Ozon и М.Видео. Сезонные рекламные витрины.
+! Ozon. Сезонная витрина, акция банка в меню и таймер распродажи с пустым отступом.
 ozon.ru##[data-widget="seasonWidget"]
+ozon.ru##[data-widget="horizontalMenu"] li:has(> a:only-child[href*="/highlight/ozon-bank-"]):not(:has(button, input, img))
+ozon.ru##[data-widget="webPdpGrid"]:has(> [data-widget="bigPromoPDP"]:first-child > a[href*="/highlight/"]):not(:has(> [data-widget="bigPromoPDP"] > :not(a[href*="/highlight/"]), > [data-widget="bigPromoPDP"] :is(button, input, [data-widget], [role="button"], ins, del))) > :is([data-widget="bigPromoPDP"]:first-child, [data-widget="separator"]:nth-child(2):empty:has(+ [data-widget="webSale"]))
+!
+! М.Видео. Промокарусель.
 mvideo.ru##mvid-main-banner
 !
 ! Яндекс. Маркированная товарная ссылка, баннер под поиском, отдельные рекламные карточки и предложение браузера.
