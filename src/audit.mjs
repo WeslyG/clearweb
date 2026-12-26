@@ -62,12 +62,17 @@ async function run(site,viewport,rows,signal) {
           rows.push({...key,status:'unavailable',http:res?.status()});continue;
         }
         const e1=site.domain==='e1.ru';
+        const wb=site.domain==='wildberries.ru';
         const checkFeed=e1 || site.domain==='pikabu.ru';
         const e1Article=e1 && key.page==='detail';
         const visitUrl=page.url();
         // Food can render a skeleton and a temporary footer before loading the carousel.
         const foodHome=i===0 && ['eda.yandex.ru','eda.yandex'].includes(site.domain);
         await page.waitForTimeout(foodHome ? 9500 : site.domain==='rutube.ru' ? 5000 : 2100);
+        if (wb) {
+          const ready=key.page==='detail' ? '.product-page [class*="productTitle--"]' : 'article.product-card a.j-card-link';
+          await page.locator(ready).first().waitFor({state:'visible',timeout:6500});
+        }
         const active=rulesForHost(rules,new URL(page.url()).hostname);
         const unlock=e1Article && active.find(r=>r.style?.startsWith('overflow-y:'));
         if (unlock) {
@@ -92,11 +97,13 @@ async function run(site,viewport,rows,signal) {
         if (site.follow?.from===i) detail=await nextPage(page,site);
         // The decorative background behind OK's form is clipped, not a list.
         const dns=site.domain==='dns-shop.ru';
-        const documentOnly=checkFeed || site.domain==='ok.ru' || dns;
+        const documentOnly=checkFeed || site.domain==='ok.ru' || dns || wb;
         // The product gallery consumes wheel input. Use the page gutter in both directions.
-        const wheelX=dns && key.page==='detail' ? Math.floor(viewport.width/30) : undefined;
+        const wheelX=(dns || wb) && key.page==='detail' ? Math.floor(viewport.width/30) : undefined;
+        // Reach the next batch of products below the first screenfuls on WB.
+        const delta=wb && key.page!=='detail' ? 5000 : 1650;
         let scroll;
-        if (daily || checkFeed || dns) scroll=await scrollWithRules(page,active,1650,1100,documentOnly,wheelX);
+        if (daily || checkFeed || dns || wb) scroll=await scrollWithRules(page,active,delta,1100,documentOnly,wheelX);
         else {
           await page.mouse.wheel(0,1650);
           await page.waitForTimeout(1600);
@@ -123,7 +130,7 @@ async function run(site,viewport,rows,signal) {
           if (page.url()!==visitUrl) b.status='unavailable';
         }
         if (daily && site.roundTrip && !checkFeed && b.hits && scroll==='moved') {
-          b.returnScroll=await scrollWithRules(page,active,-1650,800,documentOnly,wheelX);
+          b.returnScroll=await scrollWithRules(page,active,-delta,800,documentOnly,wheelX);
           if (b.returnScroll==='blocked') b.status='regression';
           if (b.returnScroll!=='moved' && b.status==='ok') b.status='review';
           if (!validDestination(site,page.url())) b.status='unavailable';

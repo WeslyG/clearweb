@@ -39,6 +39,100 @@ test('OK hides a loaded anonymous promotion without touching login or search',as
   });
 });
 
+test('Wildberries hides a single gallery promotion, including on rerender, without moving the product',async()=>{
+  await fixture('wildberries.ru',`<style>
+  .product-page{display:flex;gap:16px}
+  .swiper{position:relative;width:36vw;height:460px}
+  .swiper img{display:block;background:#ddd;width:100%;height:440px}
+  .swiper .mo-badge{position:absolute;left:12px;top:12px;background:#f9a}
+  .swiper button{position:absolute;right:12px;top:50%}
+  </style>
+  <main class="product-page">
+    <div class="swiper mainSlider--test">
+      <div class="swiper-slide-active"><img alt="Фото 1"></div>
+      <a class="mo-badge promoPanel--test" href="/promotions/example">Распродажа</a>
+      <button class="mainSliderNavigationButton--test" onclick="this.parentElement.querySelector('img').alt='Фото 2'">Следующее фото</button>
+    </div>
+    <section><h2 class="productTitle--test">Часы</h2>
+      <div class="productPrice--test"><ins>900 ₽</ins> <del>1000 ₽</del> <span>−10%</span></div>
+      <div class="orderButtonsWrapper--test"><button>Добавить в корзину</button></div>
+      <a href="/promotions/example">Условия акции</a>
+    </section>
+  </main>
+  <article class="product-card"><div class="swiper">
+    <a class="mo-badge promoPanel--test" href="/promotions/example">Товар в подборке</a>
+  </div></article>`,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.deepEqual([r.signalsBefore,r.signalsAfter,r.lostControls,r.lostPreserved,r.overflow,r.covered],[1,0,0,0,0,0]);
+    assert.deepEqual(Object.values(r.unique),[1]);
+    const badge=p.locator('main .mo-badge');
+    const boxes=()=>p.locator('main img, main button, ins, del, main span, section a, article a')
+      .evaluateAll(nodes=>nodes.map(el=>[el.offsetLeft,el.offsetTop,el.offsetWidth,el.offsetHeight]));
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      await p.evaluate(()=>document.head.querySelector('style:last-of-type').disabled=true);
+      assert.ok(await badge.isVisible());
+      const before=await boxes();
+      await p.evaluate(()=>document.head.querySelector('style:last-of-type').disabled=false);
+      await badge.evaluate(el=>el.replaceWith(el.cloneNode(true)));
+      assert.equal(await badge.isVisible(),false);
+      assert.deepEqual(await boxes(),before);
+      assert.equal(await p.locator('main img:visible, main button:visible, ins:visible, del:visible, main span:visible, section a:visible, article a:visible').count(),8);
+      await p.getByRole('button',{name:'Следующее фото'}).click();
+      assert.ok(await p.getByAltText('Фото 2').isVisible());
+      await p.getByRole('button',{name:'Добавить в корзину'}).click({trial:true});
+      for (const delta of [750,-750]) assert.equal(await scrollWithRules(p,[],delta,0,true,Math.floor(width/30)),'moved');
+    }
+    await badge.evaluate(el=>el.innerHTML='<ins>900 ₽</ins>');
+    assert.ok(await badge.isVisible());
+    await badge.evaluate(el=>{el.textContent='Похожие товары';el.href='/catalog/1/detail.aspx'});
+    assert.ok(await badge.isVisible());
+  });
+});
+
+test('Wildberries monitors banner rows and split ad labels while keeping the growing catalog usable',async()=>{
+  const card=`<article class="product-card"><a href="https://www.wildberries.ru/catalog/123/detail.aspx?ref=test#photo" class="j-card-link">Часы</a>
+    <img class="j-thumbnail" alt="Фото"><ins>900 ₽</ins><a href="/lk/basket">Корзина</a><button aria-label="В избранное">♡</button></article>`;
+  await fixture('wildberries.ru',`<header><input type="search"><a href="/lk/basket">Корзина</a></header>
+    <div class="main-page"><div hidden class="main-page__tv-bnrs"><a href="/promotions/example">Баннер</a></div></div>
+    <button class="dropdown-filter__btn--all" onclick="this.nextElementSibling.hidden=false">Фильтры</button><input hidden type="checkbox">
+    <style>.grid{display:grid;grid-template-columns:repeat(4,1fr)}.product-card{height:550px}</style>
+    <div class="grid">${card.repeat(40)}</div>`,async(p,r,s)=>{
+    assert.equal(r.status,'ok');
+    assert.deepEqual([r.lostControls,r.lostPreserved,r.signalsAfter],[0,0,0]);
+    await p.getByText('Фильтры').click();
+    await p.getByRole('checkbox').check();
+    await p.evaluate(()=>{
+      const grid=document.querySelector('.grid');
+      addEventListener('scroll',()=>grid.append(...grid.cloneNode(true).children),{once:true});
+    });
+    assert.equal(await scrollWithRules(p,[],5000,0,true),'moved');
+    for (const selector of ['.j-card-link','img','ins','a[href="/lk/basket"]','button'])
+      assert.equal(await p.locator('.product-card '+selector+':visible').count(),80);
+    assert.equal(await scrollWithRules(p,[],-5000,0,true),'moved');
+    assert.ok(await p.getByRole('checkbox').isChecked());
+    assert.equal(await nextPage(p,s),'https://www.wildberries.ru/catalog/123/detail.aspx');
+    await p.locator('.j-card-link').evaluateAll(nodes=>nodes.forEach((a,i)=>a.href=i%2 ?
+      'https://www.wildberries.ru/catalog/private/detail.aspx' : 'https://other.example/catalog/123/detail.aspx'));
+    assert.equal(await nextPage(p,s),undefined);
+    await p.locator('.main-page__tv-bnrs').evaluate(el=>el.hidden=false);
+    await p.locator('.main-page').evaluate(el=>el.insertAdjacentHTML('beforeend','<span>Р\u2060е\u2060к\u2060л\u2060а\u2060м\u2060а</span>'));
+    const loaded=await compare(p,s,[]);
+    assert.deepEqual([loaded.status,loaded.signalsAfter,loaded.unresolved.labels],['review',2,1]);
+    await p.locator('body').evaluate(el=>el.insertAdjacentHTML('afterbegin','<p>Возможно, нужно выключить VPN</p>'));
+    assert.equal((await compare(p,s,[])).status,'unavailable');
+  });
+});
+
+test('Wildberries accepts only the public sample search on its search page',()=>{
+  const s=sites.find(site=>site.domain==='wildberries.ru');
+  const url=s.pages[2];
+  assert.equal(publicUrl(url,s).searchParams.get('search'),'наушники');
+  for (const invalid of [url+'&uid=1',url+'&search=другое',url.replace('наушники','другое'),
+    url.replace('www.',''),url.replace('/catalog/0/search.aspx','/account')])
+    assert.throws(()=>publicUrl(invalid,s));
+});
+
 test('DNS removes only standalone promotions and keeps both carousels usable after a tab change',async()=>{
   const tile=(path,kind='features-block__item')=>`<div class="${kind}"><div class="feature-item"><a class="feature-item__link" href="/${path}/">${path}</a></div></div>`;
   const banner='<div class="banner"><a href="/bnr/example/"><img alt="Акция"></a></div>';

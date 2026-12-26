@@ -66,9 +66,12 @@ const e1Styles=new Map([
 export function publicUrl(url, site) {
   const u = new URL(url);
   const foodSearch = ['eda.yandex.ru','eda.yandex'].includes(u.hostname) && u.pathname==='/search';
+  const wbSearch = u.hostname==='www.wildberries.ru' && u.pathname==='/catalog/0/search.aspx' &&
+    u.searchParams.size===1 && u.searchParams.get('search')==='наушники';
   if (u.protocol !== 'https:' || u.port || u.username || u.password || u.hash ||
       !scope(u.hostname, site.domain) ||
-      [...u.searchParams.keys()].some(k => k !== 'text' && !(foodSearch && k==='query'))) throw Error('Invalid public URL for ' + site.domain);
+      (!wbSearch && [...u.searchParams.keys()].some(k => k !== 'text' && !(foodSearch && k==='query'))))
+    throw Error('Invalid public URL for ' + site.domain);
   return u;
 }
 

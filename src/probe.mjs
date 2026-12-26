@@ -30,13 +30,15 @@ function inspect({site,rules}) {
     const text = document.body?.innerText.trim() || '';
     const gate = /(?:я не робот|докажите, что вы не робот|подтвердите, что вы (?:человек|не робот)|проверка браузера|доступ ограничен|just a moment|verify you are human)/i;
     const blocked = !!document.querySelector('#main-frame-error .error-code') || gate.test(document.title+' '+text.slice(0,380)) ||
+      (site.domain==='wildberries.ru' && /возможно,?\s+нужно выключить VPN/i.test(text.slice(0,500))) ||
       /\/(showcaptcha|captcha|challenge)(?:[/?]|$)/i.test(location.pathname) ||
       text.length<100 || (site.guard && !all(site.guard).some(visible));
     // Keep labels and links of paid publications visible. Count them separately.
     const preserved=new Set(site.preserve ? all(site.preserve).filter(visible) : []);
     const markers = all('button,span,small,div,p,label,[aria-label]').filter(e=>{
       if (e.children.length>1 || e.closest('footer,nav,[data-marker="footer"]')) return false;
-      const value=(e.getAttribute('aria-label') || e.textContent).trim();
+      // Wildberries inserts a WORD JOINER between letters of its ad disclosure.
+      const value=(e.getAttribute('aria-label') || e.textContent).replaceAll('\u2060','').trim();
       if (e.closest('a[href*="/mediakit/"],a[href="/ads"],a[href="/adbook/"],a[href^="//ads.vk.ru/"]')) return false;
       return value.length<120 && /^(?:(?:соц)?реклама|спонсорские товары|промо|sponsored|advertisement|о рекламодателе|информация о рекламе|реклама\s*[·•].*erid.*)$/i.test(value) && visible(e);
     });

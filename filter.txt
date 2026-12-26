@@ -205,6 +205,9 @@ habr.com##:is(.tm-articles-list__after-article > .special-container, .tm-article
 habr.com##section.tm-block:has(a.tm-promo-block__item[href*="//effect.habr.com/"]):not(:has(article, a:not(.tm-promo-block__item)))
 habr.com##:is(.tm-article-list-block__item, .tm-bordered-card):has(> .tm-promo-post-link:only-child a[href*="//effect.habr.com/"]):not(:has(article, .tm-title__link))
 !
+! Wildberries. Ссылка на распродажу поверх фотографии товара.
+wildberries.ru##.product-page .swiper > a.mo-badge[class*="promoPanel--"][href^="/promotions/"]:not(:has(ins, del, button, input))
+!
 ! DNS. Баннер среди материалов, промоплитки на главной и вставка над фильтрами.
 dns-shop.ru##.homepage__stories .stories__content .banner:has(> a[href*="/bnr/"]:only-child > img:only-child):not(:has(.story-card, article, button, input, video))
 dns-shop.ru##.homepage__top-block :is(.features-block__item, .shorts-block):has(> .feature-item:only-child > a.feature-item__link:is([href$="/actions/"], [href$="/short/"]):only-child):not(:has(button, input, video, .story-card))
