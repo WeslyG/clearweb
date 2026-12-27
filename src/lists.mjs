@@ -46,6 +46,13 @@ const rutubeStyles=new Map([
 
 const kinopoiskOverlay='body:has(> .ReactModalPortal > .ReactModal__Overlay:only-child > .ReactModal__Content[aria-label="Коммуникация"][role="dialog"][aria-modal="true"] [class*="styles_hoverButtonAd__"] button[aria-label="Правовая информация"]):has(.ReactModal__Content button[aria-label="Закрыть коммуникацию"]):not(:has(dialog[open], [aria-modal="true"]:not(.ReactModal__Content), .ReactModalPortal :is(input, form, video), .ReactModalPortal ~ .ReactModalPortal .ReactModal__Content))';
 
+// Navigation overlaps the image. The sticky parent scrolls by the rest of its height.
+const kinopoiskStyles=new Map([
+  [kinopoiskOverlay,'overflow-y: auto !important;'],
+  ['[class*="styles_rootWithBranding__"] > header > [class*="styles_branding__"]:not(:has(form, nav, input, button, video, [role="dialog"])) + .header-navigation','margin-top: 0 !important;'],
+  ['[class*="styles_rootWithBranding__"]:has(> header > [class*="styles_branding__"] + .header-navigation):not(:has([class*="styles_branding__"] :is(form, nav, input, button, video, [role="dialog"])))','top: 0 !important;'],
+]);
+
 // Only adjust the Gismeteo ad lock and the grids with known weather and media slots.
 const gismeteoStyles=new Map([
   ['body[style*="overflow: hidden"]:has(> section > .extender[data-stat-type="media"] > #fullscreen):has(> div[class^="csr-uniq"] > div[id^="fa"][class^="csr-uniq"]:only-child > div:empty:not([class]):only-child):not(:has(dialog[open], [aria-modal="true"], [role="dialog"]:not([hidden]), > div[class^="csr-uniq"] :is(a, button, input, form, video)))','overflow-y: auto !important;'],
@@ -163,7 +170,7 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
       const rutubeFix=targets.length===1 && targets[0]==='rutube.ru' &&
         rutubeStyles.has(selector) && rutubeStyles.get(selector)===style;
       const kinopoiskFix=targets.length===1 && targets[0]==='kinopoisk.ru' &&
-        selector===kinopoiskOverlay && style==='overflow-y: auto !important;';
+        kinopoiskStyles.has(selector) && kinopoiskStyles.get(selector)===style;
       const gismeteoFix=targets.length===1 && targets[0]==='gismeteo.ru' &&
         gismeteoStyles.has(selector) && gismeteoStyles.get(selector)===style;
       if (!gismeteoFix && !kinopoiskFix && !rutubeFix && !marketFix && !diskFix && !avitoFix && !habrFix && !e1Fix && !pikabuFix) fail('Review new CSS declarations before enabling them');

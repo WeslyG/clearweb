@@ -74,6 +74,11 @@ function inspect({site,rules}) {
     // Only the headline inside a dedicated E1 creative is expendable.
     const controls=all(site.controls ? essential+','+site.controls : essential).filter(el=>{
       if (!visible(el)) return false;
+      // The negative overlap can move Kinopoisk's sticky search off screen without hiding it.
+      if (site.domain==='kinopoisk.ru' && el.matches('.header-navigation input')) {
+        const {top,bottom}=el.getBoundingClientRect();
+        return top>=0 && bottom<=innerHeight;
+      }
       if (site.domain==='e1.ru' &&
           el.matches('[data-creative^="inread"] [class*="creativeContainer_"] > h1:not([id])')) return false;
       return true;

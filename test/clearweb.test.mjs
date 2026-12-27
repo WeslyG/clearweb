@@ -479,6 +479,63 @@ test('Sports in-read removes the gap but keeps the entire paid article and its c
   });
 });
 
+test('Kinopoisk removes the branding strip but keeps the sticky menu flush with the page',async()=>{
+  const strip='<div class="styles_branding__demo"><img alt=""><a href="/lists/" aria-label="presentation"></a></div>';
+  await fixture('kinopoisk.ru',`<style>
+    body{margin:0}body > :is(input,h1,p){display:none}
+    .styles_rootWithBranding__demo{position:sticky;top:-148px;z-index:5}
+    header{display:flow-root;background:#141414}
+    .styles_branding__demo{height:220px}
+    .header-navigation{height:72px;margin-top:-72px;display:flex;align-items:center}
+    .plain{margin-top:12px}
+  </style>
+  <div class="styles_rootWithBranding__demo"><header>${strip}
+    <div class="header-navigation"><a href="/">Кино</a><form><input type="search"></form></div>
+  </header></div>
+  <main><a href="/film/demo">Карточка фильма</a>${'Описание фильма '.repeat(12)}
+    <div class="styles_branding__other">Материал</div>
+    <header><div class="header-navigation plain">Другое меню</div></header>
+  </main>`,async(p,r,site)=>{
+    const banner=p.locator('header > .styles_branding__demo');
+    const menu=p.locator('header a[href="/"]');
+    const search=p.locator('header input');
+    const nav=p.locator('header > .header-navigation:not(.plain)');
+    const top=async el=>(await el.boundingBox()).y;
+    assert.equal(await banner.isVisible(),false);
+    assert.equal(r.status,'ok');
+    assert.equal(r.lostControls,0);
+    assert.equal(await p.getByText('Материал').isVisible(),true);
+    assert.equal(await p.locator('.plain').evaluate(el=>getComputedStyle(el).marginTop),'12px');
+    // A menu above the viewport still has a bounding box. The live audit must reject it.
+    const selector='.styles_rootWithBranding__demo', style='transform: translateY(-100%) !important;';
+    const shifted=await compare(p,site,[{id:'shift',selector,style,css:selector+'{'+style+'}'}]);
+    assert.equal(shifted.status,'regression');
+    assert.equal(shifted.lostControls,1);
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      assert.equal(await top(nav),0);
+      assert.equal(await top(p.locator('main')),72);
+      await menu.focus();
+      await p.keyboard.press('Tab');
+      assert.equal(await search.evaluate(el=>el===document.activeElement),true);
+      assert.equal(await scrollWithRules(p,[],800,0,true),'moved');
+      assert.equal(await top(nav),0);
+      await search.click({trial:true,timeout:1500});
+      assert.equal(await scrollWithRules(p,[],-950,0,true),'moved');
+      assert.equal(await top(nav),0);
+    }
+    // A new creative can replace the strip after the header has mounted.
+    await banner.evaluate(el=>el.remove());
+    await nav.evaluate((el,html)=>el.insertAdjacentHTML('beforebegin',html),strip);
+    assert.equal(await banner.isVisible(),false);
+    assert.equal(await top(nav),0);
+    await banner.evaluate(el=>el.insertAdjacentHTML('beforeend','<button>Настройки</button>'));
+    assert.equal(await p.getByRole('button',{name:'Настройки'}).isVisible(),true);
+    assert.equal(await top(nav),148);
+    assert.equal(await nav.evaluate(el=>getComputedStyle(el.closest('header').parentElement).top),'-148px');
+  });
+});
+
 test('Kinopoisk only unlocks an identified ad, never another modal',async()=>{
   const overlay=`<div class="ReactModalPortal"><div class="ReactModal__Overlay">
     <div class="ReactModal__Content" role="dialog" aria-modal="true" aria-label="Коммуникация">
