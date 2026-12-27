@@ -953,6 +953,48 @@ test('ya.ru keeps search, ordinary feed cards and unrelated prompts',async()=>{
       assert.equal(await p.locator('.DistributionPopup.hide').isVisible(),true);
     });
 });
+test('ya.ru collapses standalone ads in a changing grid and keeps partner posts and products',async()=>{
+  const tile=(prefix,part)=>`<div class="${prefix}-card-self-rendered">
+    <div class="${prefix}-card-self-rendered__${part}">
+      <a href="/ad" class="${prefix}-card-self-rendered__category">Реклама</a>
+    </div></div>`;
+  const snippet=tile('advert','meta');
+  await fixture('ya.ru',`
+    <style>.feed__inner{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:0;padding:0}
+      .feed__row{min-height:110px;list-style:none}</style>
+    <input name="text" type="search">
+    <ul class="feed__inner">
+      <li class="feed__row product"><a class="ecom-product-card" href="/product">Товар</a></li>
+      <li class="feed__row hide">${tile('sample','heading')}</li>
+      <li class="feed__row hide">${snippet}</li>
+      <li class="feed__row post"><article><a href="/post">Партнёрский материал</a>Реклама</article></li>
+      <li class="feed__row keep">${snippet}<div class="card-content">Материал</div></li>
+      <li class="feed__row keep"><div class="sample-card-self-rendered"><article>${snippet}</article></div></li>
+      <li class="feed__row keep"><div class="sample-card-self-rendered"><form>${snippet}</form></div></li>
+      <li class="feed__row keep"><div class="sample-card-self-rendered">Обычная плитка</div></li>
+    </ul>
+    <ul><li class="feed__row keep">${snippet}</li></ul>`,async(p,r)=>{
+      assert.deepEqual(Object.values(r.unique).sort(),[0,0,0,2]);
+      assert.equal(r.lostControls,0);
+      for(const width of [1500,1120]) {
+        await p.setViewportSize({width,height:810});
+        await p.locator('.post').evaluate((el,ad)=>el.insertAdjacentHTML('beforebegin',ad),
+          '<li class="feed__row hide">'+tile('rotated','meta')+'</li>');
+        assert.equal(await p.locator('.hide:visible').count(),0);
+        assert.equal(await p.locator('.keep:visible').count(),5);
+        assert.equal(await p.locator('.post a[href="/post"]:visible, .product a:visible, input[name=text]:visible').count(),3);
+        assert.match(await p.locator('.post').innerText(),/Реклама/);
+        const [first,second]=await Promise.all(['.product','.post'].map(q=>p.locator(q).boundingBox()));
+        assert.equal(first.y,second.y);
+        assert.equal(second.x-first.x-first.width,12);
+        assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        await p.mouse.wheel(0,600);
+        await p.waitForFunction(()=>scrollY>0);
+        await p.mouse.wheel(0,-1200);
+        await p.waitForFunction(()=>scrollY===0);
+      }
+    });
+});
 for (const domain of ['vc.ru','dtf.ru'])
 test(domain+' keeps editorial links, comments and mixed feed items',async()=>{
   const paid='<a href="https://booster.osnova.io/a/example">Промо</a>';
