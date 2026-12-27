@@ -13,8 +13,13 @@ export function proofKey(site,rules) {
 // A Chrome visit alone says nothing about an unpublished change. Require a separate
 // confirmation of the candidate on every page and width, bound to the isolated run.
 export function chromeEvidence(site,rules,proof,now=Date.now()) {
-  if (!Array.isArray(proof?.rows) || !proof.rows.some(needsChrome) ||
+  if (!Array.isArray(proof?.rows) ||
       proof.rows.some(r=>r.site!==site.domain || (r.status!=='ok' && !needsChrome(r)))) return;
+  // An extension can trigger a different creative. Its check is additional,
+  // so it cannot replace a missing isolated page on a dual-browser site.
+  if (site.requireChrome) {
+    if (siteVerdict(site,proof.rows,dailySizes)!=='ok') return;
+  } else if (!proof.rows.some(needsChrome)) return;
   return checkVisits(site,rules,proof,now);
 }
 
@@ -80,8 +85,8 @@ export function assessRelease(base,candidate,proofs,now=Date.now()) {
       continue;
     }
     const verdict=siteVerdict(site,proof.rows,dailySizes);
-    if (verdict!=='ok') {
-      const checked=verdict==='incomplete' && chromeEvidence(site,candidate.rules,proof,now);
+    if (site.requireChrome || verdict!=='ok') {
+      const checked=(site.requireChrome || verdict==='incomplete') && chromeEvidence(site,candidate.rules,proof,now);
       if (!checked) { hold.push(domain); continue }
       chrome.set(domain,checked);
     }

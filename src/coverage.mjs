@@ -14,8 +14,9 @@ export function chromeQueue(sites,results) {
   const queue=[];
   for (const site of sites) {
     if (site.manual) continue;
-    const failed=results.filter(r=>r.site===site.domain && needsChrome(r));
-    const pages=pageIds(site).filter(id=>failed.some(row=>row.page===id));
+    const own=results.filter(r=>r.site===site.domain);
+    if (!own.length) continue; // A focused report can omit the whole site.
+    const pages=pageIds(site).filter(id=>site.requireChrome || own.some(row=>row.page===id && needsChrome(row)));
     if (pages.length) queue.push({domain:site.domain,pages});
   }
   const rank=x=>priority.includes(x.domain) ? priority.indexOf(x.domain) : priority.length;

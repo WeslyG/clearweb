@@ -109,6 +109,8 @@ e1.ru#$#main .gridContainer > .gridTwoThirdLaptop:has(+ .inline-adv-slot.gridOne
 ! Пикабу. Промокоды, AdFox в шапке и отдельные рекламные места вокруг постов.
 pikabu.ru##:is(.promocodes-menu, :is(.page-topic-links > a.page-topic-links__link_promo, .sidebar-footer .sidebar-block-links__col > a)[href^="https://promokod.pikabu.ru/"])
 pikabu.ru##:is(.header_with-ads > .external_branding.ads-placeholder, .sidebar-block.sidebar-block_placeholder, .page-story__before-comments > .ads-under-post, .page-story > .page-story__under-comments.ads-placeholder):has(> [id^="adfox_"]):not(:has(> :not(script, [id^="adfox_"]), nav, form, article))
+! Боковой баннер с меняющимися классами и скрытой картинкой без адреса.
+pikabu.ru##.sidebar__inner > .sidebar-block.sidebar-block_border:has(> div > div[id]:only-child):has(> img[alt=""]:not([src])[style*="display: none"]:last-child):not(:has(:not(div, img[alt=""]:not([src]))))
 pikabu.ru##article.story:has(> .story__main.story__placeholder > [id^="adfox_"]):not(:has(> :not(.story__left, .story__placeholder), .story__title, .story__content, .story__footer, form, video, nav, .comments))
 pikabu.ru##:is(.header-right-menu > a.promo-button, header.header_with-ads > a:has(> div:only-child)):is([href^="https://yandex.ru/adfox/"], [href^="https://ads.adfox.ru/"], [href^="//yandex.ru/adfox/"], [href^="//ads.adfox.ru/"])
 ! Игровая витрина и купоны в ленте. Все публикации остаются.

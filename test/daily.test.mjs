@@ -9,7 +9,7 @@ import {checkBudget,limits} from '../src/budget.mjs';
 
 const {sites,rules}=load();
 const site=domain=>sites.find(s=>s.domain===domain);
-const good=site('pikabu.ru'), bad=site('ozon.ru');
+const good=site('habr.com'), bad=site('ozon.ru');
 const ok=(s,id)=>dailySizes.flatMap(({width})=>pageIds(s).flatMap(page=>
   (s.domain==='pikabu.ru'?['top','scroll','deep']:['top','scroll']).map(pos=>({
     site:s.domain,page,width,pos,status:'ok',hits:{[id]:1},unique:{[id]:1},
@@ -93,6 +93,31 @@ test('Chrome queue prioritizes both Market hosts and auto.ru, deduplicates pages
   assert.deepEqual(result[2].pages,[1,'detail']);
   assert.equal(siteVerdict(manual,[],dailySizes),'manual');
   assert.equal(siteVerdict(site('auto.ru'),rows,dailySizes),'incomplete');
+});
+
+test('Pikabu requires complete isolated and Chrome visits even when the ad only appears with an extension',()=>{
+  const s=site('pikabu.ru'),domain=s.domain;
+  const rule=rules.find(r=>r.domains.includes(domain)&&r.selector.includes('img[alt=""]'));
+  const base={rules:rules.filter(r=>r!==rule)}, candidate={rules,sites};
+  const now=Date.now(),run=new Date(now).toISOString(),key=proofKey(s,rules);
+  const rows=ok(s,'other');
+  const samples=dailySizes.flatMap(({width})=>[1,'detail'].map(page=>({
+    visit:width+'/'+page,scroll:'both',effects:{[rule.id]:1}
+  })));
+  const confirmation={status:'ok',run,key,checkedAt:run,samples};
+  const check=(chrome,data=rows)=>assessRelease(base,candidate,
+    new Map([[domain,{key,completedAt:run,rows:data,chrome}]]),now);
+  assert.deepEqual(chromeQueue(sites,rows),[{domain,pages:[1,'detail']}]);
+  assert.deepEqual(chromeQueue(sites,[{site:domain,page:1,status:'timeout'}]),[{domain,pages:[1,'detail']}]);
+  assert.deepEqual(chromeQueue(sites,ok(good,'other')),[]);
+  assert.deepEqual(check(undefined,ok(s,rule.id)).hold,[domain]);
+  assert.deepEqual(check({status:'ok'}).hold,[domain]);
+  assert.deepEqual(check({...confirmation,samples:samples.slice(1)}).hold,[domain]);
+  assert.deepEqual(check(confirmation,rows.slice(1)).hold,[domain]);
+  for (const status of ['unavailable','review','regression'])
+    assert.deepEqual(check(confirmation,[{...rows[0],status},...rows.slice(1)]).hold,[domain]);
+  assert.deepEqual(check({...confirmation,samples:samples.map(v=>({...v,effects:{}}))}).unproven,[rule.line]);
+  assert.deepEqual(check(confirmation),{ready:[domain],hold:[],unproven:[],viaChrome:[domain]});
 });
 
 test('A 500 blocks only that domain. Removing its edit preserves a verified fix',()=>{

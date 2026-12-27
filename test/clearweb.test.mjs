@@ -819,6 +819,49 @@ test('Pikabu only collapses dedicated AdFox slots around stories and comments',a
     });
 });
 
+const pikabuMarker='<img alt="" style="display: none;">';
+const pikabuRail=(id,content='',marker=pikabuMarker)=>`<div class="sidebar-block sidebar-block_border">
+  <div></div><div><div id="${id}" style="height:402px"><div>${content}</div></div></div>${marker}</div>`;
+test('Pikabu detects textless sidebar ads, including late replacements, and preserves mixed widgets',async()=>{
+  await fixture('pikabu.ru',`
+    <style>.sidebar__inner{display:grid;width:304px;gap:16px}
+      .sidebar__inner > div{border:1px solid}</style>
+    <aside class="sidebar__inner">
+      <button>Войти</button>
+      ${pikabuRail('first')}
+      <nav class="sidebar-footer"><a href="/rules">Правила</a></nav>
+      ${pikabuRail('settings','<form><input></form>')}
+      ${pikabuRail('news','<article class="story"><a href="/story/sample">Пост</a></article>')}
+      ${pikabuRail('gallery','','<img alt="" src="/photo" style="display: none;">')}
+      ${pikabuRail('no-marker','','')}
+    </aside>
+    <section>${pikabuRail('outside')}</section>`,async(p,r,site)=>{
+      const active=rulesForHost(rules,site.domain);
+      const [target]=active.filter(rule=>r.unique[rule.id]===1);
+      assert.equal(r.signalsBefore,1);
+      assert.equal(r.signalsAfter,0);
+      assert.ok(target,'the ad must have a single independent match');
+      assert.equal(r.lostControls,0);
+      const sheet=p.locator('head > style').last();
+      await sheet.evaluate(el=>el.sheet.disabled=true);
+      const previous=await compare(p,site,active.filter(rule=>rule!==target));
+      assert.equal(previous.status,'review');
+      assert.equal(previous.signalsAfter,1);
+      await sheet.evaluate(el=>el.sheet.disabled=false);
+      for(const width of [1500,1120]) {
+        await p.setViewportSize({width,height:810});
+        await p.locator('#first').evaluate((e,html)=>e.closest('.sidebar-block').outerHTML=html,
+          pikabuRail('first','<div><div></div></div><div></div>').replace('402px','562px'));
+        assert.equal(await p.locator('#first').isVisible(),false);
+        assert.equal(await p.locator('#settings:visible,#news:visible,#gallery:visible,#no-marker:visible,#outside:visible').count(),5);
+        const [button,footer]=await Promise.all(['aside button','.sidebar-footer'].map(q=>p.locator(q).boundingBox()));
+        assert.equal(footer.y-button.y-button.height,16);
+        await p.locator('.sidebar-footer a').click({trial:true});
+        await p.locator('#first').evaluate(el=>el.insertAdjacentHTML('beforeend','<button>Открыть</button>'));
+        assert.equal(await p.locator('#first button').isVisible(),true);
+      }
+    });
+});
 const pikabuGame='<article class="sidebar-game"><a class="sidebar-game__header" href="https://games.pikabu.ru">Игры</a><a class="sidebar-game__link" href="https://games.pikabu.ru/game/demo">Играть</a></article>';
 const pikabuCoupons='<section><a href="https://promokod.pikabu.ru/">Купоны</a><div class="pkb-coupon-block__host--demo">Скидка</div></section>';
 const pikabuCard=(label,extra='',comments=0)=>`<article class="story" data-comments="${comments}">
@@ -1415,7 +1458,7 @@ const fixtures={
       <div class="header-right-menu"><a class="promo-button" href="https://yandex.ru/adfox/example">Акция</a></div>
     </header>
     <article class="story"><div class="story__main story__placeholder"><div id="adfox_feed">Баннер</div></div></article>
-    <aside class="sidebar__inner"><div class="sidebar-block"><div class="sidebar-block__content">${pikabuGame}</div></div></aside>
+    <aside class="sidebar__inner"><div class="sidebar-block"><div class="sidebar-block__content">${pikabuGame}</div></div>${pikabuRail('ad')}</aside>
     <div class="stories-feed__container"><div data-v-app>${pikabuCoupons}</div></div>`,'<article class="story keep">Пост</article>'],
  'mvideo.ru':['<mvid-main-banner>Промо</mvid-main-banner>','<div class="keep">Выбор товара</div>'],
  'ya.ru':[`<a class="post-product-clickout" href="/?erid=a">Реклама</a>
