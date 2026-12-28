@@ -309,9 +309,17 @@ test('DNS catalog keeps filters, all products and prices, and follows only a pub
     assert.equal(r.status,'ok');
     assert.deepEqual([r.signalsBefore,r.signalsAfter,r.lostControls,r.lostPreserved],[1,0,0,0]);
     assert.equal(await nextPage(p,s),detail);
+    // The catalog moves the link and filters into a sticky wrapper on first scroll.
+    await p.locator('.products-page__left-block').evaluate(el=>{
+      const inner=document.createElement('div');
+      inner.className='inner-wrapper-sticky';
+      inner.append(...el.children);
+      el.append(inner);
+    });
     for (const width of [1500,1120]) {
       await p.setViewportSize({width,height:810});
       assert.equal(await p.locator('.products-page__short-banner').isVisible(),false);
+      assert.equal(await p.locator('.category-stories__item').isVisible(),true);
       assert.equal((await p.locator('label').boundingBox()).y,(await p.locator('section').boundingBox()).y);
       assert.equal(await p.locator('.buy-btn:visible').count(),24);
       assert.equal(await p.locator('.product-buy__price:visible').count(),24);

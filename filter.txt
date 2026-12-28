@@ -221,7 +221,7 @@ wildberries.ru##.product-page .swiper > a.mo-badge[class*="promoPanel--"][href^=
 ! DNS. Баннер среди материалов, промоплитки на главной и вставка над фильтрами.
 dns-shop.ru##.homepage__stories .stories__content .banner:has(> a[href*="/bnr/"]:only-child > img:only-child):not(:has(.story-card, article, button, input, video))
 dns-shop.ru##.homepage__top-block :is(.features-block__item, .shorts-block):has(> .feature-item:only-child > a.feature-item__link:is([href$="/actions/"], [href$="/short/"]):only-child):not(:has(button, input, video, .story-card))
-dns-shop.ru##.products-page__left-block > a.products-page__short-banner[href*="/short/"]
+dns-shop.ru##:is(.products-page__left-block, .products-page__left-block > .inner-wrapper-sticky) > a.products-page__short-banner[href*="/short/"]
 !
 ! Gismeteo. Рекламные места в колонках, над прогнозом и рядом с картами.
 gismeteo.ru##:is(:is(section.top-media-extender, main.content > .content-column > section.section-media):has(> .extender[data-stat-type="media"]:only-child > [id^="media-"]), main.content .section-two-columns > .extender[data-stat-type="media"]:has(> #media-bottom)):not(:has(article, .feed-item, .widget, .maps, nav, form, video[controls]))
