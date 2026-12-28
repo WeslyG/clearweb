@@ -910,10 +910,20 @@ test('Pikabu detects textless sidebar ads, including late replacements, and pres
         await p.locator('#first').evaluate((e,html)=>e.closest('.sidebar-block').outerHTML=html,
           pikabuRail('first','<div><div></div></div><div></div>').replace('402px','562px'));
         assert.equal(await p.locator('#first').isVisible(),false);
+        // New placements add empty siblings around the creative, also after a rerender.
+        await p.locator('#first').evaluate(el=>{
+          el.insertAdjacentHTML('beforebegin','<div></div>');
+          el.insertAdjacentHTML('afterend','<div id="spacer"></div>');
+        });
+        assert.equal(await p.locator('#first').isVisible(),false);
         assert.equal(await p.locator('#settings:visible,#news:visible,#gallery:visible,#no-marker:visible,#outside:visible').count(),5);
         const [button,footer]=await Promise.all(['aside button','.sidebar-footer'].map(q=>p.locator(q).boundingBox()));
         assert.equal(footer.y-button.y-button.height,16);
         await p.locator('.sidebar-footer a').click({trial:true});
+        await p.locator('#spacer').evaluate(el=>el.innerHTML='<a href="/rules">Помощь</a>');
+        assert.equal(await p.locator('#spacer a').isVisible(),true);
+        await p.locator('#spacer').evaluate(el=>el.remove());
+        assert.equal(await p.locator('#first').isVisible(),false);
         await p.locator('#first').evaluate(el=>el.insertAdjacentHTML('beforeend','<button>Открыть</button>'));
         assert.equal(await p.locator('#first button').isVisible(),true);
       }
