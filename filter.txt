@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.13.0
-! TimeUpdated: 2026-12-27T07:31:27Z
+! Version: 1.2.14.0
+! TimeUpdated: 2026-12-28T03:07:01Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -170,6 +170,7 @@ rutube.ru#$#.wdp-slider-module__root:has(.wdp-slider-module__slide > a.wdp-slide
 kinopoisk.ru##body:has(> .ReactModalPortal > .ReactModal__Overlay:only-child > .ReactModal__Content[aria-label="Коммуникация"][role="dialog"][aria-modal="true"] [class*="styles_hoverButtonAd__"] button[aria-label="Правовая информация"]):has(.ReactModal__Content button[aria-label="Закрыть коммуникацию"]):not(:has(dialog[open], [aria-modal="true"]:not(.ReactModal__Content), .ReactModalPortal :is(input, form, video), .ReactModalPortal ~ .ReactModalPortal .ReactModal__Content)) > .ReactModalPortal > .ReactModal__Overlay
 kinopoisk.ru#$#body:has(> .ReactModalPortal > .ReactModal__Overlay:only-child > .ReactModal__Content[aria-label="Коммуникация"][role="dialog"][aria-modal="true"] [class*="styles_hoverButtonAd__"] button[aria-label="Правовая информация"]):has(.ReactModal__Content button[aria-label="Закрыть коммуникацию"]):not(:has(dialog[open], [aria-modal="true"]:not(.ReactModal__Content), .ReactModalPortal :is(input, form, video), .ReactModalPortal ~ .ReactModalPortal .ReactModal__Content)) { overflow-y: auto !important; }
 kinopoisk.ru##.adfox-slot:has(> [class*="styles_themeTopBanner__"]:only-child > [id^="foxaddesktop_"]):not(:has(article, form, nav, video[controls], a[href*="/film/"]))
+kinopoisk.ru##.adfox-slot[class*="styles_adfoxSpecialPopup__"]:has(> div:only-child > #foxadspecial_popup_desktop):not(:has(article, form, nav, video[controls], [role="dialog"], a[href*="/film/"], a[href*="/series/"]))
 ! Кинопоиск. Убираем полосу над меню и оба смещения, которые накладывали меню на картинку.
 kinopoisk.ru##[class*="styles_rootWithBranding__"] > header > [class*="styles_branding__"]:not(:has(form, nav, input, button, video, [role="dialog"])):has(+ .header-navigation)
 kinopoisk.ru#$#[class*="styles_rootWithBranding__"] > header > [class*="styles_branding__"]:not(:has(form, nav, input, button, video, [role="dialog"])) + .header-navigation { margin-top: 0 !important; }

@@ -544,6 +544,25 @@ test('Kinopoisk removes the branding strip but keeps the sticky menu flush with 
   });
 });
 
+test('Kinopoisk hides the delayed desktop AdFox popup and keeps media and dialogs',async()=>{
+  const slot='<div class="adfox-slot styles_adfoxSpecialPopup__demo"><div><div id="foxadspecial_popup_desktop"><video muted></video><span>Реклама</span></div></div></div>';
+  await fixture('kinopoisk.ru',`<main><a href="/film/demo">Фильм</a><video controls></video></main>
+    ${slot.replace('foxadspecial_popup_desktop','other_slot').replace('Реклама','Трейлер')}`,async p=>{
+    const inject=html=>p.evaluate(markup=>document.body.insertAdjacentHTML('beforeend',markup),html);
+    await inject(slot);
+    const popup=p.locator('#foxadspecial_popup_desktop');
+    assert.equal(await popup.isVisible(),false);
+    assert.equal(await p.locator('main video, main a, #other_slot').filter({visible:true}).count(),3);
+    for (const extra of ['<a href="/film/demo">Фильм</a>','<a href="/series/demo">Сериал</a>',
+      '<div role="dialog">Диалог</div>','<form><input></form>','<article>Материал</article>','<video controls></video>']) {
+      await popup.evaluate((n,html)=>n.insertAdjacentHTML('beforeend',html),extra);
+      assert.equal(await popup.isVisible(),true);
+      await popup.evaluate(n=>n.lastElementChild.remove());
+      assert.equal(await popup.isVisible(),false);
+    }
+  });
+});
+
 test('Kinopoisk only unlocks an identified ad, never another modal',async()=>{
   const overlay=`<div class="ReactModalPortal"><div class="ReactModal__Overlay">
     <div class="ReactModal__Content" role="dialog" aria-modal="true" aria-label="Коммуникация">
