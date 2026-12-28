@@ -736,6 +736,28 @@ test('E1 suppresses the ad before its timer ends, restores scrolling and respect
   } finally {await page.close()}
 });
 
+test('Kommersant hides only a standalone marked picture above the article',async()=>{
+  const promo='<a class="k-link" href="https://example.org/?erid=demo"><div><picture>Баннер</picture></div></a>';
+  const mark='<span class="mark">Реклама</span>';
+  const block=(html,kind='keep')=>`<div class="doc-branding ${kind}"><div class="doc-branding__inner">${html}</div></div>`;
+  await fixture('kommersant.ru',[
+    block(promo+mark,'target'),
+    block(promo.replace('?erid','?src=header&amp;erid')+mark,'target'),
+    block(promo.replace('https://example.org/','/doc/123/')+mark),
+    block(promo.replace('erid','offerId')+mark),
+    block(promo),
+    block(promo.replace('<picture>Баннер</picture>','<article>Партнёрский материал</article>')+mark),
+    block(promo+mark+'<a href="/doc/456/">Материал</a>'),
+    block(promo.replace('Баннер','Баннер<form><input></form>')+mark),
+  ].join(''),async(p,r)=>{
+    assert.equal(await p.locator('.target:visible').count(),0);
+    assert.equal(await p.locator('.keep:visible').count(),6);
+    assert.equal(await p.locator('.keep .mark:visible').count(),5);
+    assert.deepEqual(Object.values(r.unique).filter(Boolean),[2]);
+    assert.equal(r.lostControls,0);
+  });
+});
+
 test('Kommersant keeps navigation, news, mixed banners and unmarked partner links',async()=>{
   const banner='<div class="adv_banner" data-adfox-area-id="sample"><div class="bw-slot">Баннер</div></div>';
   const logo='<img class="k-footer__partner-logo" alt="Партнёр" width="60" height="30">';
@@ -776,7 +798,7 @@ test('Kommersant keeps navigation, news, mixed banners and unmarked partner link
     </div>`,async(p,r)=>{
       assert.equal(await p.locator('.target:visible').count(),0);
       assert.equal(await p.locator('.keep:visible').count(),11);
-      assert.deepEqual(Object.values(r.unique).sort(),[1,1,2,4,6]);
+      assert.deepEqual(Object.values(r.unique).sort(),[0,1,1,2,4,6]);
       assert.equal(r.lostControls,0);
     });
 });

@@ -151,6 +151,7 @@ kommersant.ru##:is(.recent-news-slot, .sticky-banner, .thematic-aside-slot, .doc
 kommersant.ru##.doc-body__content > .doc-body__bottom-banner.adv_banner:has(> .bw-slot:only-child):not(:has(article, h1, nav, form, video[controls], a[href*="/doc/"]))
 kommersant.ru##:is(.k-header, .k-compact-header) .header-b:has(> a[aria-label="Реклама"]:only-child)
 kommersant.ru##.k-footer__partners > a.k-footer__partner-link:is([href*="?erid=" i], [href*="&erid=" i]):has(> img.k-footer__partner-logo)
+kommersant.ru##.doc-branding:has(> .doc-branding__inner:only-child > a.k-link:first-child:is([href*="?erid=" i], [href*="&erid=" i]) + .mark:last-child):has(a picture):not(:has(article, h1, p, nav, form, video, a[href*="/doc/"]))
 !
 ! Одноклассники. Баннер рядом с формой входа.
 ok.ru###hook_Block_AnonymMainAd:has(#AnonymMainAdInner .mailru-visibility-check):not(:has(input, form, nav, article))
