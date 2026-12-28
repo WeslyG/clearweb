@@ -1545,8 +1545,31 @@ test('Market: other dialogs stay locked',async()=>{
   });
 });
 const business='<div class="sideContent_main"><section data-marker="side-block"><a href="/business360" data-marker="side-block/business360-button">Всё для бизнеса</a></section></div>';
+const loanApply='<a href="https://2w.ru/autoloanform">Условия</a>';
+const loanInfo='<a href="/promo/finance/">Подробнее</a>';
+const loanAd=`<div class="CreditPromoBanner__footer_desktop">${loanApply}${loanInfo}</div>`;
+test('auto.ru hides the separate loan ad but keeps the calculator, seller and finance links',async()=>{
+  const block=(html,kind='keep')=>`<div class="CreditPromoBanner-demo ${kind}">${html}</div>`;
+  await fixture('auto.ru',`<div class="CreditCardRoot-demo">
+    ${block(loanAd,'target')}
+    ${block(loanApply)}${block(loanInfo)}
+    ${block(loanAd+'<form><input type="number"><button>Рассчитать</button></form>')}
+    ${block(loanAd+'<a href="/dealer/">Продавец</a>')}
+    ${block(loanAd+'<article>Партнёрский материал</article>')}
+    </div>${block(loanAd)}<nav>${loanInfo}</nav>`,async(p,r)=>{
+    assert.equal(await p.locator('.target').isVisible(),false);
+    assert.equal(await p.locator('.keep:visible').count(),6);
+    assert.equal(await p.locator('nav a, form input, form button, a[href="/dealer/"], article').filter({visible:true}).count(),5);
+    assert.deepEqual(Object.values(r.unique).filter(Boolean),[1]);
+    assert.equal(r.lostControls,0);
+  });
+});
+
 const fixtures={
- 'auto.ru':['<div class="ListingCars__aiChatBanner">ИИ</div><div class="CreditPromoBanner-abc"><a href="/promo/loan-giveaway/">Розыгрыш</a></div>','<div class="CreditPromoBanner-other keep">Калькулятор</div>'],
+ 'auto.ru':[`<div class="ListingCars__aiChatBanner">ИИ</div>
+   <div class="CreditPromoBanner-abc"><a href="/promo/loan-giveaway/">Розыгрыш</a></div>
+   <div class="CreditCardRoot-demo"><div class="CreditPromoBanner-demo">${loanAd}</div></div>`,
+   '<div class="CreditPromoBanner-other keep">Калькулятор</div>'],
  'drom.ru':['<div><iframe src="https://cdn.flavii.ru/banners/a"></iframe></div>','<div class="keep"><iframe src="https://cdn.flavii.ru/banners/b"></iframe><button>Контакты</button></div>'],
  'avito.ru':['<div data-marker="main-page-hero/slot"><a data-marker="main-page-hero/promo">Акция</a></div><div data-marker="promo-widget"><div data-marker="search-widget/vertical-promo-autoteka-rec">Акция</div></div><div class="top_main">'+business+'</div>','<div class="keep" data-marker="promo-widget">Карточка</div>'],
  'pikabu.ru':[`<div class="promocodes-menu">Купон</div>

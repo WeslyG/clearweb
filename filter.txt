@@ -62,9 +62,10 @@ telemost.yandex.ru,telemost.ya.ru##a[data-testid="home-hub-business-tariffs"]
 console.yandex.cloud##[data-qa="console-dashboard-banner"].dashboard-banner-section:has([data-qa="dashboard-banner-action"]):not(:has([role="alert"], [role="status"]))
 console.yandex.cloud##.console-dashboard-section:has(> .dashboard-ai-studio-banner:last-child, > .dashboard-slider:last-child > :is(.dashboard-practical-guide-section, .preview-services-section)):not(:has([role="alert"], [role="status"]))
 !
-! Авто.ру. Промо подбора с ИИ и розыгрыш погашения кредита.
+! Авто.ру. Промо подбора с ИИ, розыгрыш погашения кредита и отдельный баннер займа.
 auto.ru##.ListingCars__aiChatBanner
 auto.ru##[class^="CreditPromoBanner-"]:has(a[href*="/promo/loan-giveaway/"])
+auto.ru##[class^="CreditCardRoot-"] > [class^="CreditPromoBanner-"]:has(a[href^="https://2w.ru/autoloanform"]):has(a[href*="/promo/finance/"]):not(:has(form, input, button, nav, article, video, a:not([href*="/promo/finance/"], [href^="https://2w.ru/autoloanform"])))
 !
 ! Дром. Убираем контейнер, только если фрейм баннера в нём один.
 drom.ru##div:has(> iframe[src^="https://cdn.flavii.ru/banners/"]:only-child)
