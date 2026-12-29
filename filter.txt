@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.14.0
-! TimeUpdated: 2026-12-28T03:07:01Z
+! Version: 1.2.15.0
+! TimeUpdated: 2026-12-29T05:53:51Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
