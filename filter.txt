@@ -201,7 +201,7 @@ domclick.ru##header :is([class*="navItem-root--"][class*="navItem-withPromoWidge
 domclick.ru##section:has(> .swiper > .swiper-wrapper > .swiper-slide a:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(a[href]:not([href*="?erid=" i], [href*="&erid=" i], [href*="/rozygrysh-"]), form, input, article, h2, [data-testid="card"]))
 !
 ! Циан. Помощник в выдаче и предложение подбора в правой колонке.
-cian.ru##div:has(> :is([data-name="CianGtpBanner"], [data-name="NewbuildingBrokerSidebarBanner"]):only-child):not(:has(form, input, a[href], [data-name="CardComponent"], [data-name="ContactActionsLayout"]))
+cian.ru##:is(div:has(> :is([data-name="CianGtpBanner"], [data-name="NewbuildingBrokerSidebarBanner"]):only-child), [data-name="OfferCardAside"] > div:has(> div:only-child > [data-name="NewbuildingBrokerSidebarDIYBanner"]:only-child > img)):not(:has(form, input, a[href], [data-name="CardComponent"], [data-name="ContactActionsLayout"], article, nav))
 !
 ! hh.ru. Баннеры AdFox и рекламная строка под поиском. Строки вакансий сохраняются.
 hh.ru##[class*="magritte-grid-row"]:has(> :only-child > .supernova-dashboard-footer:only-child .big-promo-link-wrapper a[href*="//adsrv.hh.ru/"]):not(:has(form, input, h1))

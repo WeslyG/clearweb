@@ -1668,6 +1668,34 @@ const panels={
       <div class="tm-articles-list__after-article">${special.replace('effect.habr.com','example.org').replace('special-container','special-container keep')}</div>`
   ]
 };
+test('Cian closes the sidebar gap and preserves seller contacts, survey and gallery slides',async()=>{
+  const ad='<div data-name="NewbuildingBrokerSidebarDIYBanner"><img alt="Подбор"><span>Подбор</span><button>Подробнее</button></div>';
+  const wrap=html=>`<div class="row"><div>${html}</div></div>`;
+  await fixture('cian.ru',`<style>.row{margin-bottom:8px}#aside{display:flex;flex-direction:column}</style>
+    <main data-name="OfferCardPageLayout"><aside data-name="OfferCardAside" id="aside">
+      <div id="price">Цена</div>${wrap(ad)}
+      <div data-name="ContactActionsLayout" id="seller"><button>Связаться</button></div>
+      ${wrap(ad+'<button>Контакты</button>')}
+      ${wrap(ad.replace('Подбор</span>','<a href="/seller">Продавец</a></span>'))}
+      ${wrap('<div data-name="NewbuildingBrokerFlatBanner"><button>Да</button><button>Нет</button></div>')}
+    </aside>
+    <div data-name="OfferGallery"><ul><li>Фото</li><li data-name="NewbuildingBrokerGalleryBanner">Подбор</li><li>Фото</li></ul></div>
+    ${wrap(ad)}</main>`,async(p,r)=>{
+    assert.equal(r.lostControls,0);
+    assert.deepEqual(Object.values(r.unique).filter(Boolean),[1]);
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:width===1500?1000:810});
+      assert.equal(await p.locator('#price + .row').isVisible(),false);
+      assert.equal(await p.evaluate(()=>document.querySelector('#seller').getBoundingClientRect().top-
+        document.querySelector('#price').getBoundingClientRect().bottom),0);
+      assert.equal(await p.locator('#seller button:visible, a[href="/seller"]:visible').count(),2);
+      assert.equal(await p.locator('[data-name="NewbuildingBrokerSidebarDIYBanner"]:visible').count(),3);
+      assert.equal(await p.locator('[data-name="OfferGallery"] li:visible').count(),3);
+      assert.equal(await p.locator('[data-name="NewbuildingBrokerFlatBanner"] button:visible').count(),2);
+    }
+  });
+});
+
 for (const [domain,[ads,good]] of Object.entries(panels)) test(domain+' filters dedicated slots and preserves adjacent content',async()=>{
   await fixture(domain,ads+good,async(p,r)=>{
     for (const rule of rulesForHost(rules,domain)) {
