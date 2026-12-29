@@ -457,6 +457,33 @@ test('Gismeteo releases the fullscreen ad lock only for the identified overlay',
   });
 });
 
+test('RIA hides a late full-screen AdFox layer without blocking the article or gallery',async()=>{
+  const layer=`<div id="ad-layer" style="position:fixed;inset:0;z-index:100">
+    <div><span id="fullscreenCloseTimer_demo">5</span><img id="fullscreenBannerCloseButton_demo" alt="Закрыть"></div>
+    <div><a id="fullscreenImageLink_demo" href="https://yandex.ru/adfox/click" style="display:block;height:80vh">Баннер</a></div></div>`;
+  await fixture('ria.ru',`<article class="article__text"><h1>Материал</h1><a href="/more">Партнёрский материал</a></article>
+    <div id="gallery"><img id="fullscreenBannerCloseButton_photo" alt="Закрыть">
+      <a id="fullscreenImageLink_photo" href="/gallery">Фотография</a></div>${layer}`,async(p,r)=>{
+    assert.deepEqual([r.status,r.signalsBefore,r.signalsAfter,r.lostControls],['ok',1,0,0]);
+    assert.deepEqual(Object.values(r.unique).filter(Boolean),[1]);
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:width===1500?1000:810});
+      const overlay=p.locator('#ad-layer');
+      await overlay.evaluate(el=>el.remove());
+      await p.evaluate(html=>document.body.insertAdjacentHTML('beforeend',html),layer);
+      assert.equal(await overlay.isVisible(),false);
+      await p.locator('article a').click({trial:true});
+      await p.locator('#gallery a').click({trial:true});
+      await p.mouse.wheel(0,600);
+      await p.waitForFunction(()=>scrollY>0);
+      await p.mouse.wheel(0,-1000);
+      await p.waitForFunction(()=>scrollY===0);
+      await overlay.evaluate(el=>el.insertAdjacentHTML('beforeend','<a href="/story">Читать</a>'));
+      assert.equal(await overlay.isVisible(),true);
+    }
+  });
+});
+
 test('RIA protects sponsored stories and footer links, including after loading the next article',async()=>{
   const ad='<div class="banner m-active"><div class="banner__content"><a href="/ad?erid=test">Реклама</a></div><div class="banner__hidden"><a class="banner__hidden-button">Закрыть</a></div></div>';
   await fixture('ria.ru',`<aside>${ad}<div class="layout-article__right-column-block">${ad}</div></aside>
