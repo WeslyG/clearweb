@@ -4,8 +4,12 @@ import {load} from './lists.mjs';
 import {checkBudget} from './budget.mjs';
 import {assessRelease} from './release.mjs';
 
-const head=file=>execFileSync('git',['show','HEAD:'+file],{encoding:'utf8'});
-const base=load(head('filter.txt'),JSON.parse(head('sites.json')));
+// Morning releases also cover fixes committed locally since the last push.
+const args=process.argv.slice(2);
+if (args.length && (args.length!==1 || args[0]!=='--published')) throw Error('Use npm run ready [-- --published]');
+const ref=args.length ? 'origin/main' : 'HEAD';
+const readBase=file=>execFileSync('git',['show',ref+':'+file],{encoding:'utf8'});
+const base=load(readBase('filter.txt'),JSON.parse(readBase('sites.json')));
 const candidate=load();
 const counts=checkBudget(candidate);
 const proofs=new Map();
@@ -25,5 +29,6 @@ for (const {domain,manualChecks=[]} of candidate.sites) {
   }
 }
 const result=assessRelease(base,candidate,proofs);
-console.log({...result,counts,delta:candidate.rules.length-base.rules.length});
+const rulesChanged=result.ready.length+result.hold.length>0;
+console.log({ref,baseVersion:base.version,rulesChanged,...result,counts,delta:candidate.rules.length-base.rules.length});
 if (result.hold.length || result.unproven.length) process.exitCode=1;

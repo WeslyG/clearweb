@@ -5,6 +5,7 @@ import {checkEngine} from '../src/engine.mjs';
 import {load} from '../src/lists.mjs';
 import {collectSite,chromeQueue,pageIds,siteVerdict} from '../src/coverage.mjs';
 import {assessRelease,dailySizes,proofKey,linesWithoutEffect} from '../src/release.mjs';
+import {changesSince,changeSummary} from '../src/daily.mjs';
 import {checkBudget,limits} from '../src/budget.mjs';
 
 const {sites,rules}=load();
@@ -118,6 +119,29 @@ test('Pikabu requires complete isolated and Chrome visits even when the ad only 
     assert.deepEqual(check(confirmation,[{...rows[0],status},...rows.slice(1)]).hold,[domain]);
   assert.deepEqual(check({...confirmation,samples:samples.map(v=>({...v,effects:{}}))}).unproven,[rule.line]);
   assert.deepEqual(check(confirmation),{ready:[domain],hold:[],unproven:[],viaChrome:[domain]});
+});
+
+test('Morning comparison names changed sites and distinguishes missing history from stable samples',()=>{
+  const before={site:good.domain,page:1,width:1500,status:'ok',signalsBefore:1};
+  const previous={date:'2026-12-30',verdicts:{[good.domain]:'ok',[bad.domain]:'incomplete'}};
+  const verdicts={...previous.verdicts,[bad.domain]:'ok'};
+  const changes=changesSince([before],[{...before,signalsBefore:2}]);
+  const lines=changeSummary(previous,changes,verdicts);
+  assert.ok(lines.some(line=>line.includes(good.domain) && line.includes('signalsBefore')));
+  assert.ok(lines.some(line=>line.includes(bad.domain) && line.includes('incomplete → ok')));
+  assert.match(changeSummary(previous,[],previous.verdicts).join(' '),/изменений нет/i);
+  assert.match(changeSummary(null,[],verdicts).join(' '),/нет предыдущего/i);
+  assert.match(changeSummary(previous,[],{...previous.verdicts,'new.ru':'ok'}).join(' '),/new\.ru.*нет сравнения/i);
+});
+
+test('Release checks include replacements with zero delta and deletions, ignoring metadata and order',()=>{
+  const a={id:'a',domains:[good.domain],line:1}, b={...a,id:'b',line:2};
+  const base={rules:[a,b],version:'1.0.0.0'};
+  const check=rules=>assessRelease(base,{rules,sites:[good],version:'1.0.1.0'},new Map());
+  assert.deepEqual(check([b,{...a,line:9}]).hold,[]);
+  assert.deepEqual(check([a]).hold,[good.domain]);
+  assert.deepEqual(check([a,{...b,id:'replacement'}]).hold,[good.domain]);
+  assert.deepEqual(check([a,b,{...b,id:'new',line:3}]).hold,[good.domain]);
 });
 
 test('A 500 blocks only that domain. Removing its edit preserves a verified fix',()=>{

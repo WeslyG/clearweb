@@ -67,3 +67,24 @@ export function changesSince(previous,current) {
   }
   return changes;
 }
+
+// A different measurement is a lead, not proof that a website changed its layout.
+export function changeSummary(previous,changes,verdicts) {
+  if (!previous) return ['Нет предыдущего полного прогона для сравнения.'];
+  const fields=new Map();
+  for (const {sample,changed} of changes) {
+    const domain=sample.split('/')[0];
+    if (!fields.has(domain)) fields.set(domain,new Set());
+    for (const key of changed) fields.get(domain).add(key);
+  }
+  const lines=[];
+  for (const [domain,status] of Object.entries(verdicts)) {
+    if (status==='manual') continue;
+    const old=previous.verdicts?.[domain];
+    const details=[...(fields.get(domain)||[])];
+    if (!old || old==='manual') details.unshift('нет сравнения');
+    else if (old!==status) details.unshift(old+' → '+status);
+    if (details.length) lines.push('- '+domain+' — '+details.join(', '));
+  }
+  return lines.length ? lines : ['В сопоставимых замерах изменений нет.'];
+}

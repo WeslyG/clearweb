@@ -4,7 +4,7 @@ import { load,rulesForHost } from './lists.mjs';
 import { ruleCounts } from './budget.mjs';
 import { compare,nextPage,updateHistory,validDestination } from './probe.mjs';
 import { closeE1Ad } from './e1.mjs';
-import { changesSince,scrollWithRules,withScroll } from './daily.mjs';
+import { changesSince,changeSummary,scrollWithRules,withScroll } from './daily.mjs';
 import { collectSite,chromeQueue,siteVerdict } from './coverage.mjs';
 import { dailySizes,proofKey,linesWithoutEffect } from './release.mjs';
 
@@ -207,6 +207,10 @@ const counts=ruleCounts({rules,sites});
 writeFileSync(latest,JSON.stringify({date,completedAt,version,counts,results,stale,noEffect,changes,verdicts,chrome},null,2));
 const summary=['# Clearweb '+date+' · '+version,'',
   'В подписке '+counts.total+' правил. Больше всего на '+counts.host+' — '+counts.max+'.',''];
+if (daily && !focused) {
+  summary.push('## Изменения в замерах по сайтам','',...changeSummary(previous,changes,verdicts),'');
+  if (previous) summary.push('Изменившихся замеров с '+previous.date+' — '+changes.length+'. Подробности в latest.json.','');
+}
 if (chrome.length) {
   summary.push('## Повторить в Chrome','');
   for (const task of chrome) summary.push('- '+task.domain+' — '+task.pages.join(', '));
@@ -217,7 +221,6 @@ for (const [domain,status] of Object.entries(verdicts)) summary.push('- '+domain
 for (const row of results.filter(r=>r.e1Ad && r.pos==='scroll'))
   summary.push('- Е1, статья '+row.width+' px — окно `'+row.e1Ad+'`, вниз `'+row.scroll+'`, обратно `'+(row.returnScroll||'—')+'`');
 summary.push('');
-if (previous) summary.push('Изменившихся замеров с '+previous.date+' — '+changes.length+'. Подробности в latest.json.','');
 summary.push('| Сайт | Страница | Ширина | Итог | Прокрутка | Сигналы до → после | Строки с совпадениями |','|---|---|---|---|---|---|---|');
 for (const row of results) {
   const hits=rules.filter(r=>row.hits?.[r.id]).map(r=>r.line);
