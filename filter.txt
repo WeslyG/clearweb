@@ -179,6 +179,7 @@ kinopoisk.ru#$#[class*="styles_rootWithBranding__"]:has(> header > [class*="styl
 ! РИА Новости. Баннеры вне текста и навигации.
 ria.ru##:is(aside, .banner_lenta, .banner__before-footer, .endless__item-sep) .banner:has(> .banner__content):not(:has(article, nav, form, h1, video[controls], a:not(.banner__content *):not(.banner__hidden-button)))
 ria.ru##body > div:has(img[id^="fullscreenBannerCloseButton_"]):has(a[id^="fullscreenImageLink_"][href*="//yandex.ru/adfox"]):not(:has(article, nav, form, h1, video[controls], a:not([id^="fullscreenImageLink_"])))
+ria.ru##.article__aggr-list > .article__aggr-item.m-yaknopka.banner:has(> div:only-of-type > a[href^="https://yandex.ru/adfox/"]:only-of-type > img:only-child):not(:has(> :not(div, script), > div > :not(style, a)))
 !
 ! Спортс. Загруженные рекламные блоки отдельно от счёта и материалов.
 sports.ru##:is(ad-slot, .post-layout__branding, .frame[class*="frame__right-"]):has(> .ad-slot[data-banner-type] .ad-root-view--visible):not(:has(> :not(.ad-slot), nav, article, input, form, .match-card-score, a:not(.ad-root-view *)))

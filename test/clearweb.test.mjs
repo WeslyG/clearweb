@@ -484,6 +484,26 @@ test('RIA hides a late full-screen AdFox layer without blocking the article or g
   });
 });
 
+test('RIA hides only the separate AdFox image among reading links, including in the next article',async()=>{
+  const link='<a href="https://yandex.ru/adfox/demo?erid=example"><img alt="Баннер" width="120" height="40"></a>';
+  const item=content=>`<div class="article__aggr-item m-yaknopka banner"><div><style></style>${content}</div></div>`;
+  const row=`<div class="article__aggr-list">
+    <a class="article__aggr-item m-yandex" href="/follow">Яндекс</a>
+    ${item(link)}</div>`;
+  await fixture('ria.ru',`<article><h1>Материал</h1>${row}<p class="article__text">Текст</p></article>`,async(p,r)=>{
+    assert.deepEqual([r.status,r.signalsBefore,r.signalsAfter,r.lostControls],['ok',1,0,0]);
+    assert.deepEqual(Object.values(r.unique).filter(Boolean),[1]);
+    await p.evaluate(html=>document.body.insertAdjacentHTML('beforeend',html),`<article>${row}</article>`);
+    assert.equal(await p.locator('.m-yaknopka:visible').count(),0);
+    assert.equal(await p.locator('a[href="/follow"]:visible').count(),2);
+    const kept=[item(link.replace('https://yandex.ru/adfox/demo','/story')),
+      item(link+'<a href="/partner">Партнёрский материал</a>'),item(link+'<button>Поделиться</button>')];
+    await p.locator('.article__aggr-list').last().evaluate((el,html)=>el.insertAdjacentHTML('beforeend',html),kept.join(''));
+    assert.equal(await p.locator('.m-yaknopka:visible').count(),kept.length);
+    await p.locator('a[href="/partner"]').click({trial:true});
+  });
+});
+
 test('RIA protects sponsored stories and footer links, including after loading the next article',async()=>{
   const ad='<div class="banner m-active"><div class="banner__content"><a href="/ad?erid=test">Реклама</a></div><div class="banner__hidden"><a class="banner__hidden-button">Закрыть</a></div></div>';
   await fixture('ria.ru',`<aside>${ad}<div class="layout-article__right-column-block">${ad}</div></aside>
