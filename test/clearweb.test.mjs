@@ -1290,6 +1290,33 @@ test('metadata, domain boundaries and scope',()=>{
   for (const extra of ['##div','auto.ru##main','auto.ru##.ListingCars__aiChatBanner','auto.ru#%#alert(1)','||auto.ru^'])
     assert.throws(()=>load(raw+'\n'+extra));
 });
+for (const domain of ['market.yandex.ru','market.ya.ru'])
+test(domain+' hides only labelled sponsored search galleries after lazy loading',async()=>{
+  const card='<a href="/card/product?sponsored=1">Товар</a><span>100 ₽</span><button>В корзину</button>';
+  const organic='<div data-auto="searchOrganic">'+card+'</div>';
+  const slot=`<div data-auto="searchIncut"><div data-apiary-widget-name="@monetize/IncutConstructor">
+    <div data-zone-name="madvIncut" data-auto="Premium">
+      <button aria-label="Спонсорские товары, информация">Спонсорские товары</button>
+      <div data-zone-name="premiumOffersGallery">${card}</div>
+    </div><script type="application/json">{}</script></div></div>`;
+  await fixture(domain,`<div data-auto="SerpList" style="display:grid">${organic}${slot}${organic}</div>`,async(p,r)=>{
+    assert.deepEqual([r.status,r.signalsBefore,r.signalsAfter,r.lostControls],['ok',1,0,0]);
+    assert.deepEqual(Object.values(r.unique).filter(Boolean),[1]);
+    const list=p.locator('[data-auto=SerpList]');
+    const append=html=>list.evaluate((el,html)=>el.insertAdjacentHTML('beforeend',html),html);
+    await append(slot+organic);
+    assert.deepEqual(await list.locator('[data-auto=searchIncut]').evaluateAll(ns=>ns.map(n=>n.offsetHeight)),[0,0]);
+    assert.equal(await list.locator('a:visible').count(),3);
+    assert.equal(await list.getByRole('button',{name:'В корзину'}).count(),3);
+    const kept=[slot.replace('Спонсорские товары, информация','Подборка'),
+      slot.replace('premiumOffersGallery','recommendations'),slot.replace('Premium','other'),
+      ...[organic,'<a href="/guide">Обзор</a>','<form><input></form>','<article>Статья</article>']
+        .map(extra=>slot.replace('<script',extra+'<script'))];
+    await append(kept.join(''));
+    assert.equal(await list.locator('[data-apiary-widget-name="@monetize/IncutConstructor"]:visible').count(),kept.length);
+    await list.locator('a[href="/guide"]').click({trial:true});
+  });
+});
 for (const domain of ['market.yandex.ru','market.ya.ru']) test(domain+' preserves products, header and scroll',async()=>{
   const cards=Array.from({length:24},(_,i)=>'<div style="grid-row:'+(1+Math.floor(i/6))+';grid-column:'+(1+i%6)+'">'+
     ([8,17,21].includes(i)?'<div data-zone-name="recomMadv"><button>Реклама</button></div>':'<button id="wishlist-toggle-'+i+'">Товар</button>')+'</div>').join('');
@@ -1300,7 +1327,8 @@ for (const domain of ['market.yandex.ru','market.ya.ru']) test(domain+' preserve
     assert.equal(await p.locator('[id^=wishlist-toggle-]:visible').count(),21);
     assert.equal(await p.locator('li:visible').count(),1);
     assert.equal(await p.locator('[data-auto=SerpGrid]>div:visible').evaluateAll(es=>es.every((e,i)=>e.offsetLeft-es[0].offsetLeft===i%6*100)),true);
-    const regular=rules.filter(rule=>rule.domains.includes(domain) && !rule.selector.includes('insuranceWidget') && (!rule.selector.includes('RecomContentVideoSnippet') || rule.style?.startsWith('grid-area')));
+    const regular=rules.filter(rule=>rule.domains.includes(domain) && !rule.selector.includes('insuranceWidget') &&
+      !rule.selector.includes('searchIncut') && (!rule.selector.includes('RecomContentVideoSnippet') || rule.style?.startsWith('grid-area')));
     assert.equal(regular.length,8);
     assert.ok(regular.every(rule=>r.hits[rule.id]>0));
     assert.equal(await p.locator('#HeaderDesktop').evaluate(e=>getComputedStyle(e).marginTop),'0px');
