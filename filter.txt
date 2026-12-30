@@ -132,10 +132,9 @@ ozon.ru##[data-widget="webPdpGrid"]:has(> [data-widget="bigPromoPDP"]:first-chil
 ! М.Видео. Промокарусель.
 mvideo.ru##mvid-main-banner
 !
-! Яндекс. Маркированная товарная ссылка, баннер под поиском, отдельные рекламные карточки и предложение браузера.
-ya.ru##a.post-product-clickout[href*="erid=" i]
+! Главная ya.ru. Вся лента под поиском, баннер и предложение браузера.
+ya.ru##body:has(> main > .headline ~ .search3__wrapper) section.feed.feed_platform_desktop
 ya.ru##.main-home-banner__wrapper:has(> .main-home-banner:only-child :is(.banner-tgo__mark, .ad-mark__mark)):not(:has(form, input, nav))
-ya.ru##ul:is(.masonry-feed, .feed__inner) > li.feed__row:has(> .advert-card:only-child .advert-card__content[data-id], > .advert-card-self-rendered:only-child .advert-card-self-rendered__heading, > [class*="-card-self-rendered"]:only-child [class*="-card-self-rendered__category"]):not(:has(.card-content, form, article, nav, input))
 ya.ru##body:has(> main.body__wrapper) .Distribution > .DistributionPopup[role="region"]:has(a[href*="//yabs.yandex.ru/"]):not(:has(form, nav, input))
 !
 ! Главная Mail. Боковые и горизонтальные баннеры с загруженной рекламой.

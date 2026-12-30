@@ -29,10 +29,13 @@ function inspect({site,rules}) {
     const all = s => [...document.querySelectorAll(s)];
     const text = document.body?.innerText.trim() || '';
     const gate = /(?:я не робот|докажите, что вы не робот|подтвердите, что вы (?:человек|не робот)|проверка браузера|доступ ограничен|just a moment|verify you are human)/i;
+    // The ya.ru homepage can contain fewer than 100 characters once the feed is hidden.
+    const guarded=site.guard && all(site.guard).some(visible);
+    const compactHome=site.domain==='ya.ru' && guarded && all('main > .headline').some(visible);
     const blocked = !!document.querySelector('#main-frame-error .error-code') || gate.test(document.title+' '+text.slice(0,380)) ||
       (site.domain==='wildberries.ru' && /возможно,?\s+нужно выключить VPN/i.test(text.slice(0,500))) ||
       /\/(showcaptcha|captcha|challenge)(?:[/?]|$)/i.test(location.pathname) ||
-      text.length<100 || (site.guard && !all(site.guard).some(visible));
+      (text.length<100 && !compactHome) || (site.guard && !guarded);
     // Keep labels and links of paid publications visible. Count them separately.
     const preserved=new Set(site.preserve ? all(site.preserve).filter(visible) : []);
     const markers = all('button,span,small,div,p,label,[aria-label]').filter(e=>{
@@ -84,7 +87,8 @@ function inspect({site,rules}) {
       return true;
     });
     const covered=controls.filter(el=>{
-      if (!el.matches('a,button,input,[role="button"]')) return false;
+      if (!el.matches('a,button,input,[role="button"]') &&
+          !(site.domain==='ya.ru' && el.matches('textarea[name="text"]'))) return false;
       const {left,top,width,height}=el.getBoundingClientRect();
       const x=left+width/2, y=top+height/2;
       if (x<0 || x>=innerWidth || y<0 || y>=innerHeight) return false;

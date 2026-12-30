@@ -1132,16 +1132,69 @@ test('Pikabu preserves other topics, mixed blocks, footer links and cookie choic
       assert.equal(await p.locator('#notice button:visible').count(),1);
     });
 });
-test('ya.ru keeps search, ordinary feed cards and unrelated prompts',async()=>{
+const yaSearch=`<div class="headline"><div class="headline__informers"><a href="/service">Сервисы</a></div></div>
+  <div class="search3__wrapper"><form role="search"><textarea name="text"></textarea>
+    <button class="search3__button">Найти</button></form></div>`;
+const yaFeed=`<section class="feed feed_platform_desktop"><ul class="feed__inner">
+  <li class="feed__row"><video muted></video><span class="card-content">Ролик</span></li>
+  <li class="feed__row"><a class="post-product-clickout" href="/product?erid=sample">Товар</a></li>
+  <li class="feed__row"><div class="advert-card"><div class="advert-card__content" data-id="sample">Реклама</div></div></li>
+</ul></section>`;
+test('ya.ru hides the entire home feed inside main or after it, including late replacements',async()=>{
+  for (const [width,height] of [[1500,1000],[1120,810]]) {
+    const inside=width===1500;
+    const wrapped=inside ? `<div class="body__feed-wrapper"><div class="rythm-feed">${yaFeed}</div></div>`
+      : `<div class="feed-ssr">${yaFeed}</div>`;
+    await fixture('ya.ru',`<main>${yaSearch}${inside?wrapped:''}</main>${inside?'':wrapped}`,async(p,r)=>{
+      assert.deepEqual([r.status,r.signalsAfter,r.lostControls],['ok',0,0]);
+      assert.deepEqual(Object.values(r.unique).filter(Boolean),[1]);
+      await p.setViewportSize({width,height});
+      const feed=p.locator('section.feed');
+      assert.equal(await feed.isVisible(),false);
+      await feed.evaluate((el,html)=>{el.outerHTML=html},yaFeed);
+      assert.equal(await p.locator('.feed__row:visible').count(),0);
+      assert.equal(await p.locator('body').evaluate(n=>n.scrollWidth<=innerWidth),true);
+      await p.locator('.headline a').click({trial:true});
+      await p.locator('textarea').fill('поиск');
+      await p.locator('.search3__button').click({trial:true});
+      assert.equal(await p.locator('textarea').inputValue(),'поиск');
+      await p.locator('.search3__wrapper').evaluate(el=>el.insertAdjacentHTML('beforeend','<div role="listbox">Подсказка</div>'));
+      assert.equal(await p.getByRole('listbox').isVisible(),true);
+      assert.equal(await scrollWithRules(p,[],700,0,true),'moved');
+      assert.equal(await scrollWithRules(p,[],-1200,0,true),'moved');
+      // Outside the search homepage, keep the same feed and all publication links.
+      await p.locator('.headline').evaluate(n=>n.remove());
+      assert.equal(await feed.isVisible(),true);
+      assert.equal(await p.locator('.post-product-clickout').isVisible(),true);
+    });
+  }
+});
+test('ya.ru allows a short working search homepage but still detects a gate or missing search',async()=>{
+  const page=await browser.newPage();
+  const site=sites.find(s=>s.domain==='ya.ru'),active=rulesForHost(rules,site.domain);
+  try {
+    await page.setContent(`<main>${yaSearch}</main>${yaFeed}`);
+    const status=async()=>(await compare(page,site,active)).status;
+    assert.equal(await status(),'ok');
+    await page.locator('textarea').evaluate(n=>{ n.disabled=true });
+    assert.equal(await status(),'unavailable');
+    await page.setContent(`<main>${yaSearch}</main>Я не робот`);
+    assert.equal(await status(),'unavailable');
+    await page.setContent('<main>Ошибка</main>');
+    assert.equal(await status(),'unavailable');
+  } finally { await page.close() }
+});
+test('ya.ru keeps search, unrelated lists and ordinary prompts',async()=>{
   const sponsor='<div class="advert-card"><div class="advert-card__content" data-id="sample">Баннер</div></div>';
   const label='<div class="main-home-banner"><span class="ad-mark__mark">Реклама</span></div>';
   const promo='<a href="https://yabs.yandex.ru/example">Скачать</a>';
   await fixture('ya.ru',`
     <main class="body__wrapper">
+      ${yaSearch}
       <div class="main-home-banner__wrapper hide">${label}</div>
       <div class="main-home-banner__wrapper">${label}<input name="text" class="keep"></div>
       <ul class="masonry-feed">
-        <li class="feed__row hide">${sponsor}</li>
+        <li class="feed__row keep">${sponsor}</li>
         <li class="feed__row">${sponsor}<div class="card-content keep">Материал</div></li>
         <li class="feed__row keep"><div class="advert-card">Нет рекламного содержимого</div></li>
       </ul>
@@ -1152,54 +1205,24 @@ test('ya.ru keeps search, ordinary feed cards and unrelated prompts',async()=>{
       <div class="DistributionPopup keep" role="region">${promo}<form>Настройки</form></div>
     </div>`,async(p,r)=>{
       assert.equal(await p.locator('.hide:visible').count(),0);
-      assert.equal(await p.locator('.keep:visible').count(),5);
-      assert.deepEqual(Object.values(r.unique).sort(),[0,1,1,1]);
+      assert.equal(await p.locator('.keep:visible').count(),6);
+      assert.deepEqual(Object.values(r.unique).sort(),[0,1,1]);
       assert.equal(r.lostControls,0);
       await p.locator('main').evaluate(e=>e.classList.remove('body__wrapper'));
       assert.equal(await p.locator('.DistributionPopup.hide').isVisible(),true);
     });
 });
-test('ya.ru collapses standalone ads in a changing grid and keeps partner posts and products',async()=>{
-  const tile=(prefix,part)=>`<div class="${prefix}-card-self-rendered">
-    <div class="${prefix}-card-self-rendered__${part}">
-      <a href="/ad" class="${prefix}-card-self-rendered__category">Реклама</a>
-    </div></div>`;
-  const snippet=tile('advert','meta');
-  await fixture('ya.ru',`
-    <style>.feed__inner{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:0;padding:0}
-      .feed__row{min-height:110px;list-style:none}</style>
-    <input name="text" type="search">
+test('ya.ru keeps separate grids, articles and their labels outside the recommendation feed',async()=>{
+  await fixture('ya.ru',`<main>${yaSearch}
     <ul class="feed__inner">
-      <li class="feed__row product"><a class="ecom-product-card" href="/product">Товар</a></li>
-      <li class="feed__row hide">${tile('sample','heading')}</li>
-      <li class="feed__row hide">${snippet}</li>
-      <li class="feed__row post"><article><a href="/post">Партнёрский материал</a>Реклама</article></li>
-      <li class="feed__row keep">${snippet}<div class="card-content">Материал</div></li>
-      <li class="feed__row keep"><div class="sample-card-self-rendered"><article>${snippet}</article></div></li>
-      <li class="feed__row keep"><div class="sample-card-self-rendered"><form>${snippet}</form></div></li>
-      <li class="feed__row keep"><div class="sample-card-self-rendered">Обычная плитка</div></li>
-    </ul>
-    <ul><li class="feed__row keep">${snippet}</li></ul>`,async(p,r)=>{
-      assert.deepEqual(Object.values(r.unique).sort(),[0,0,0,2]);
-      assert.equal(r.lostControls,0);
-      for(const width of [1500,1120]) {
-        await p.setViewportSize({width,height:810});
-        await p.locator('.post').evaluate((el,ad)=>el.insertAdjacentHTML('beforebegin',ad),
-          '<li class="feed__row hide">'+tile('rotated','meta')+'</li>');
-        assert.equal(await p.locator('.hide:visible').count(),0);
-        assert.equal(await p.locator('.keep:visible').count(),5);
-        assert.equal(await p.locator('.post a[href="/post"]:visible, .product a:visible, input[name=text]:visible').count(),3);
-        assert.match(await p.locator('.post').innerText(),/Реклама/);
-        const [first,second]=await Promise.all(['.product','.post'].map(q=>p.locator(q).boundingBox()));
-        assert.equal(first.y,second.y);
-        assert.equal(second.x-first.x-first.width,12);
-        assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-        await p.mouse.wheel(0,600);
-        await p.waitForFunction(()=>scrollY>0);
-        await p.mouse.wheel(0,-1200);
-        await p.waitForFunction(()=>scrollY===0);
-      }
-    });
+      <li class="feed__row"><a href="/product">Товар</a></li>
+      <li class="feed__row"><article><a href="/post">Партнёрский материал</a>Реклама</article></li>
+    </ul></main>`,async(p,r)=>{
+    assert.equal(r.lostControls,0);
+    assert.equal(await p.locator('.feed__row a:visible').count(),2);
+    assert.match(await p.locator('article').innerText(),/Реклама/);
+    await p.locator('article a').click({trial:true});
+  });
 });
 for (const domain of ['vc.ru','dtf.ru'])
 test(domain+' keeps editorial links, comments and mixed feed items',async()=>{
@@ -1675,12 +1698,10 @@ const fixtures={
     <aside class="sidebar__inner"><div class="sidebar-block"><div class="sidebar-block__content">${pikabuGame}</div></div>${pikabuRail('ad')}</aside>
     <div class="stories-feed__container"><div data-v-app>${pikabuCoupons}</div></div>`,'<article class="story keep">Пост</article>'],
  'mvideo.ru':['<mvid-main-banner>Промо</mvid-main-banner>','<div class="keep">Выбор товара</div>'],
- 'ya.ru':[`<a class="post-product-clickout" href="/?erid=a">Реклама</a>
-    <div class="main-home-banner__wrapper"><div class="main-home-banner"><span class="banner-tgo__mark">Реклама</span></div></div>
-    <ul class="masonry-feed" style="margin:0;padding:0"><li class="feed__row"><div class="advert-card-self-rendered">
-      <div class="advert-card-self-rendered__heading">Реклама</div></div></li></ul>`,
+ 'ya.ru':[`${yaFeed}
+    <div class="main-home-banner__wrapper"><div class="main-home-banner"><span class="banner-tgo__mark">Реклама</span></div></div>`,
     '<a class="post-product-clickout keep" href="/card">Товар</a>',
-    `<main class="body__wrapper"></main><div class="Distribution">
+    `<main class="body__wrapper">${yaSearch}</main><div class="Distribution">
       <div class="DistributionPopup" role="region"><a href="https://yabs.yandex.ru/example">Браузер</a></div></div>`]
 };
 for (const [domain,[ad,good,extra='']] of Object.entries(fixtures)) test(domain+' preserves adjacent content',async()=>{
