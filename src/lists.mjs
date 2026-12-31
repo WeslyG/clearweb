@@ -16,11 +16,31 @@ const avitoBadges=new Map([
 ]);
 const manualHosts=new Map([['market.yandex.ru','orders'],['market.ya.ru','orders'],['avito.ru','profile']]);
 
-// Only wrappers in the standalone desktop video feed may lose their layout boxes.
+// Only the two known Market feed layouts may lose their wrapper boxes.
+const loader='[data-apiary-widget-name="@yandex-market/LazyLoader-market"] > div > div';
 const batch='[data-apiary-widget-name="@light/CommonWidgetsFeedDataWrapper"]';
 const layout='[data-apiary-widget-name="@light/CommonWidgetsFeedLayout"]';
-const feed=`[data-apiary-widget-name="@yandex-market/LazyLoader-market"] > div > div:has(> ${batch} > div > ${layout} > [data-auto="SerpGrid"] [data-apiary-widget-name="@marketfront/RecomContentVideoSnippet"]):not(:has(> :not(script, ${batch})))`;
+const feed=`${loader}:has(> ${batch} > div > ${layout} > [data-auto="SerpGrid"] [data-apiary-widget-name="@marketfront/RecomContentVideoSnippet"]):not(:has(> :not(script, ${batch})))`;
 const wrappers=`${feed} :is(${batch}, ${batch} > div, ${layout}, ${layout} > [data-auto="SerpGrid"])`;
+const recom='[data-apiary-widget-name="@marketfront/RecomLayout"]';
+const recomFeed=`${loader}:has(> ${recom} > div > div > [data-apiary-widget-name="@marketfront/RecomEntity"] [data-zone-name="recomMadv"]):not(:has(> :not(script, ${recom}), > ${recom} > :not(script, div:only-of-type)))`;
+const recomWrappers=`${recomFeed} :is(${recom}, ${recom} > div:only-of-type)`;
+const video='[data-apiary-widget-name="@marketfront/RecomContentVideoSnippet"]';
+const serpGrids=`[data-auto="SerpGrid"]:has([data-zone-name="recomMadv"], ${video}), div:has(> ${batch} ${video}) > ${batch} [data-auto="SerpGrid"]`;
+const recomGrid=`${loader}:has(> ${recom} [data-zone-name="recomMadv"]) > ${recom} > div:only-of-type`;
+const cells=grids=>`:is(${grids}) > [style*="grid-row"][style*="grid-column"]`;
+const columns='display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important;';
+const marketStyles=new Map([
+  // ready also parses the previously published list for comparison.
+  [cells(serpGrids),'grid-area: auto !important;'],
+  [cells(`${recomGrid}, ${serpGrids}`),'grid-area: auto !important;'],
+  [feed,columns+' column-gap: 2px !important;'],
+  [recomFeed,columns],
+  [wrappers,'display: contents !important;'],
+  [recomWrappers,'display: contents !important;'],
+  ['body:has([data-zone-name="fomoPopup"] [data-zone-name="confirmButton"])','overflow-y: auto !important; padding-right: 0 !important;'],
+  ['#HeaderDesktop:has(~ [data-apiary-widget-name="@monetize/HeaderContent"] [data-zone-name="headerPromoStreamer"])','margin-top: 0 !important;'],
+]);
 
 // Avito keeps the overlay theme after its banner is hidden. Keep the selector and
 // declaration paired so that a layout correction cannot be reused on another widget.
@@ -150,11 +170,7 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
     if (item.type === 'CssInjectionRule') {
       const market=targets.every(d=>d==='market.yandex.ru'||d==='market.ya.ru');
       const disk=targets.every(d=>d==='disk.yandex.ru'||d==='disk.ya.ru');
-      const marketFix=market && (['grid-area: auto !important;',
-        'overflow-y: auto !important; padding-right: 0 !important;'].includes(style) ||
-        (selector===feed && style==='display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; column-gap: 2px !important;') ||
-        (selector===wrappers && style==='display: contents !important;') ||
-        (selector==='#HeaderDesktop:has(~ [data-apiary-widget-name="@monetize/HeaderContent"] [data-zone-name="headerPromoStreamer"])' && style==='margin-top: 0 !important;'));
+      const marketFix=market && marketStyles.has(selector) && marketStyles.get(selector)===style;
       const diskFix=disk && selector==='html.m-client > body:not([style*="overflow"]):has(> #app > .root_page_listing > .root__wrapper > [data-testid="mf-smart-global-bar"])' &&
         style==='overflow: visible !important;';
       const avitoFix=targets.length===1 && targets[0]==='avito.ru' &&

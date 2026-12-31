@@ -12,8 +12,8 @@ const {rules,sites}=load();
 let browser;
 before(async()=>{ browser=await chromium.launch({channel:process.env.CLEARWEB_CHANNEL||undefined}) });
 after(async()=>{ await browser?.close() });
-async function fixture(domain,html,check) {
-  const page=await browser.newPage();
+async function fixture(domain,html,check,viewport) {
+  const page=await browser.newPage({viewport});
   try {
     await page.route('**/*',route=>route.abort());
     await page.setContent('<style>iframe{width:300px;height:100px}body{min-height:1800px}</style><input id="header-search"><h1>Каталог</h1><p>'+ 'Товар '.repeat(30)+'</p>'+html);
@@ -1351,7 +1351,8 @@ for (const domain of ['market.yandex.ru','market.ya.ru']) test(domain+' preserve
     assert.equal(await p.locator('li:visible').count(),1);
     assert.equal(await p.locator('[data-auto=SerpGrid]>div:visible').evaluateAll(es=>es.every((e,i)=>e.offsetLeft-es[0].offsetLeft===i%6*100)),true);
     const regular=rules.filter(rule=>rule.domains.includes(domain) && !rule.selector.includes('insuranceWidget') &&
-      !rule.selector.includes('searchIncut') && (!rule.selector.includes('RecomContentVideoSnippet') || rule.style?.startsWith('grid-area')));
+      !rule.selector.includes('searchIncut') && !rule.style?.startsWith('display:') &&
+      (!rule.selector.includes('RecomContentVideoSnippet') || rule.style?.startsWith('grid-area')));
     assert.equal(regular.length,8);
     assert.ok(regular.every(rule=>r.hits[rule.id]>0));
     assert.equal(await p.locator('#HeaderDesktop').evaluate(e=>getComputedStyle(e).marginTop),'0px');
@@ -1388,6 +1389,96 @@ test(domain+' blocks late header insertion and replacement without reapplying CS
     });
     assert.deepEqual(samples,[[0,0],[0,0],[0,0]]);
   });
+});
+
+test('RecomLayout permits only the reviewed feed, wrapper and style combinations',()=>{
+  const source=readFileSync('filter.txt','utf8');
+  const styles=source.split(/\r?\n/).filter(s=>s.includes('@marketfront/RecomLayout') && s.includes('#$#'));
+  assert.equal(styles.length,3);
+  for (const line of styles) {
+    for (const bad of [
+      line.replace('market.yandex.ru,market.ya.ru','avito.ru'),
+      line.replace(' > div > div:has(', ' div:has('),
+      line.replace('!important;', '!important; color: red;'),
+      ...styles.filter(x=>x!==line).map(other=>line.split(' {')[0]+' {'+other.split(' {')[1])
+    ]) assert.throws(()=>load(source.replace(line,()=>bad)),/Review new CSS/);
+  }
+});
+
+for (const domain of ['market.yandex.ru','market.ya.ru'])
+for (const width of [1500,1120])
+test(domain+' RecomLayout '+width+' packs late groups and keeps mixed cards and adjacent controls',async()=>{
+  const layout='[data-apiary-widget-name="@marketfront/RecomLayout"]';
+  const ad='<div data-zone-name="recomMadv">Реклама</div>';
+  const chunk=indices=>{
+    const cells=Array.from({length:24},(_,i)=>{
+      const card=indices.includes(i)?ad:'<div data-zone-name="productSnippet"><a href="/card/">Товар</a><button data-auto="cartButton">В корзину</button></div>';
+      return `<div style="grid-row:${1+Math.floor(i/6)};grid-column:${1+i%6}"><div data-apiary-widget-name="@marketfront/RecomEntity">
+        <div><div data-apiary-widget-name="@marketfront/RecomContent">${card}</div></div></div></div>`;
+    }).join('');
+    return `<div data-apiary-widget-name="@marketfront/RecomLayout"><div>${cells}</div><script></script></div>`;
+  };
+  const more=chunk([0,8,17,21]);
+  const html=`<style>${layout}>div{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+    ${layout}>div>div{min-height:240px}</style>
+    <div data-apiary-widget-name="@yandex-market/LazyLoader-market"><div>
+      <div id="groups">${chunk([8,17,21])}<script></script>${more}</div>
+    </div></div><button id="next">Далее</button>`;
+  await fixture(domain,html,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.equal(r.lostControls,0);
+    const active=rulesForHost(rules,domain).filter(x=>x.selector.includes('@marketfront/RecomLayout'));
+    assert.equal(active.length,4);
+    for (const rule of active) {
+      if (rule.style) assert.ok(r.styleEffects[rule.id]>0,rule.selector);
+      else assert.equal(r.unique[rule.id],7);
+    }
+    const feed=p.locator('#groups');
+    const check=async count=>{
+      const boxes=await feed.locator(layout+' > div > div:visible').evaluateAll(nodes=>nodes.map(n=>{
+        const {left,top,width}=n.getBoundingClientRect();
+        return [left,top,width];
+      }));
+      assert.equal(boxes.length,count);
+      const span=await feed.evaluate(e=>e.getBoundingClientRect().width/6);
+      for (const [i,[x,y,w]] of boxes.entries()) {
+        assert.ok(Math.abs(w-span)<0.1 && Math.abs(x-boxes[0][0]-i%6*span)<0.1);
+        assert.equal(y,boxes[0][1]+Math.floor(i/6)*240);
+      }
+      assert.equal(await feed.locator('[data-zone-name=recomMadv]:visible').count(),0);
+      assert.equal(await feed.locator('a:visible').count(),count);
+      assert.equal(await feed.locator('button:visible').count(),count);
+      assert.equal(await p.locator('#next').evaluate(n=>n.getBoundingClientRect().top),boxes.at(-1)[1]+240);
+      assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    };
+    await check(41);
+    await feed.evaluate((n,s)=>n.insertAdjacentHTML('beforeend',s),more);
+    await check(61);
+    await feed.evaluate((n,s)=>n.insertAdjacentHTML('beforeend',s),chunk([]));
+    await check(85);
+    await feed.locator('button').last().click({trial:true});
+    assert.ok(await p.evaluate(()=>scrollY>0));
+    await p.evaluate(()=>scrollTo(0,0));
+    assert.equal(await p.evaluate(()=>scrollY),0);
+    await feed.evaluate(e=>e.insertAdjacentHTML('beforeend','<aside>Соседняя секция</aside>'));
+    assert.equal(await feed.evaluate(e=>getComputedStyle(e).display),'block');
+    assert.equal(await feed.locator(layout+' > div').first().evaluate(e=>getComputedStyle(e).display),'grid');
+    await feed.evaluate((e,s)=>{e.innerHTML=s},chunk([]));
+    assert.equal(await feed.evaluate(e=>getComputedStyle(e).display),'block');
+    await feed.locator(layout+' > div > div').first().evaluate((e,s)=>e.insertAdjacentHTML('beforeend',s),ad);
+    assert.equal(await feed.locator('button:visible').count(),24);
+    assert.equal(await feed.locator('[data-zone-name=recomMadv]:visible').count(),1);
+    await feed.evaluate((node,s)=>{node.innerHTML=s},more);
+    await feed.locator(layout+' > div > div:has([data-zone-name=recomMadv])').evaluateAll(nodes=>{
+      const extra=['<form>Форма</form>','<input>','<article>Статья</article>'];
+      extra.forEach((html,i)=>nodes[i].insertAdjacentHTML('beforeend',html));
+    });
+    assert.equal(await feed.locator(':is(form,input,article):visible').count(),3);
+    assert.equal(await feed.locator('[data-zone-name=recomMadv]:visible').count(),3);
+    await feed.locator(layout).evaluate(node=>node.insertAdjacentHTML('beforeend','<div><button>Загрузить ещё</button></div>'));
+    assert.equal(await feed.evaluate(e=>getComputedStyle(e).display),'block');
+    await feed.getByText('Загрузить ещё').click({trial:true});
+  },{width,height:width===1500?1000:810});
 });
 
 for (const [domain,width] of [['market.ya.ru',1440],['market.yandex.ru',1024]])
