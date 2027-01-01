@@ -386,6 +386,9 @@ test('Gismeteo keeps forecasts, maps and partner links with and without other fi
         <section class="section-two-columns">${weatherSlot('media-bottom')}<section class="maps"><a href="#map">Осадки</a></section></section>
       </div>
       <div class="content-column"><section class="section-media">${weatherSlot('media-right')}</section>
+        <section class="section-media" id="image-slot"><div class="extender" data-stat-type="media" data-adv-shown>
+          <div><style></style><a href="/promo?source=sidebar&erid=example"><img width="300" height="100" alt="Баннер"></a></div><script></script>
+        </div></section>
         <section class="section-rss"><a class="feed-item" href="/story?erid=example">Партнёрский материал</a></section></div>
       <div class="content-column"><section class="section-rss"><a class="feed-item" href="/news">Новости</a></section></div>
     </main>`,async(p,r,s)=>{
@@ -415,6 +418,15 @@ test('Gismeteo keeps forecasts, maps and partner links with and without other fi
       await p.getByText('Осадки').click({trial:true});
       await other.evaluate(n=>n.remove());
     }
+    const slot=p.locator('#image-slot');
+    await slot.locator('.extender').evaluate(n=>n.removeAttribute('data-adv-shown'));
+    assert.equal(await slot.isVisible(),false);
+    await slot.locator('a').evaluate(a=>a.href='/weather');
+    assert.equal(await slot.isVisible(),true);
+    await slot.locator('a').evaluate(a=>a.href='/promo?erid=example');
+    assert.equal(await slot.isVisible(),false);
+    await slot.locator('.extender').evaluate(n=>n.insertAdjacentHTML('beforeend','<article><a class="feed-item" href="/news">Новость</a></article>'));
+    assert.equal(await slot.locator('article').isVisible(),true);
     await p.locator('#media-bottom').evaluate(n=>n.insertAdjacentHTML('beforeend','<article>Прогноз на завтра</article>'));
     assert.equal(await p.getByText('Прогноз на завтра').isVisible(),true);
     assert.equal(await p.locator('.maps').evaluate(n=>n.offsetWidth),380);
@@ -1810,19 +1822,48 @@ const slider=extra=>`<section><div class="swiper"><div class="swiper-wrapper">
 const adfox='<aside class="HH-Banner-Adfox">Баннер</aside>';
 const searchAd='<div class="banner-search-place-wrapper">'+adfox+'</div>';
 const special='<div class="special-container"><div class="feed-special-iframe-bridge"><iframe src="https://effect.habr.com/s/demo"></iframe></div></div>';
+test('Lenta hides only the marked credit widget and keeps navigation and articles',async()=>{
+  const promo='<div class="header-promo-place _sber-credit"><div class="sber-credit-widget"><a class="sber-credit-widget__link" href="https://partners.sbermarketing.ru/demo?erid=example">Реклама</a><button>Информация</button></div></div>';
+  await fixture('lenta.ru',`<header><div class="header__right">${promo}
+    ${promo.replace('?erid=example','').replace('Реклама','Сервис')}
+    ${promo.replace('</button>','</button><a href="/news/">Новости</a>')}
+    <nav><a href="/news/1/">Лента</a></nav></div></header>
+    <article><a href="/news/2/?erid=example">Партнёрская статья</a></article>`,async(p,r)=>{
+    assert.deepEqual(Object.values(r.unique).filter(Boolean),[1]);
+    assert.equal(r.lostControls,0);
+    for (const width of [1500,1120]) {
+      await p.setViewportSize({width,height:810});
+      assert.equal(await p.locator('.header-promo-place:visible').count(),2);
+      for (const name of ['Лента','Сервис','Новости','Партнёрская статья'])
+        await p.getByText(name,{exact:true}).click({trial:true});
+    }
+  });
+});
+
 const panels={
   'domclick.ru':[
     `<header><div class="tpln-v2-TemplateBanner-templateBanner--demo"><a class="tpln-v2-TemplateBanner-link--demo" href="/promo?erid=sample">Реклама</a></div>
+      <div class="tpln-EasyDealBanner-EasyDealBanner--demo" style="height:52px" id="deal">
+        <div><a class="tpln-EasyDealBanner-link--demo" href="/deal?ad=1&erid=example">Акция</a><button>Закрыть</button></div>
+      </div>
       <div class="ToplineBanner-toplineBanner--v">
       <a class="ToplineBanner-link--v">Розыгрыш</a><span class="ControlsForBanner-close--v">×</span>
       </div><nav><a href="#buy">Купить</a><div class="navItem-root--v navItem-withPromoWidget--v">
       <a aria-label="Ссылка на акцию" href="#gift">Приз</a></div></nav></header>
       ${slider('<a href="/rozygrysh-demo">Розыгрыш</a>')}`,
     slider('<a class="keep" href="/card/sale__flat__1">Квартира</a>')+
+      '<header><div class="keep EasyDealBanner-EasyDealBanner--demo"><a class="EasyDealBanner-link--demo" href="/deal">Сделка</a></div></header>'+
       '<header><div class="header-wrapper--v"><div class="PromoWidgetWrapper-root--v"><a class="keep">Профиль</a></div></div></header>'
   ],
   'cian.ru':[
     `<div data-name="Offers"><div><div data-name="CianGtpBanner"><button>Попробовать</button></div></div></div>
+     <div data-name="Offers">
+       <div class="keep" data-name="CardComponent" id="flat-one">Квартира</div>
+       <div id="broker"><section data-name="BrokerBanner" style="height:176px;margin:24px 0"><button>Подобрать</button></section></div>
+       <div class="keep" data-name="CardComponent" id="flat-two">Квартира</div>
+       <div><section class="keep" data-name="BrokerBanner"><form><button>Связаться</button></form></section></div>
+       <div><section class="keep" data-name="BrokerBanner"><button>Подбор</button></section><a href="/seller">Продавец</a></div>
+     </div>
      <div><div data-name="NewbuildingBrokerSidebarBanner">Подбор</div></div>`,
     `<div><div data-name="CianGtpBanner">Помощник</div><article class="keep" data-name="CardComponent">Объект</article></div>
      <div><div data-name="NewbuildingBrokerSidebarBanner"><a class="keep" href="#owner">Продавец</a></div></div>
@@ -1841,9 +1882,20 @@ const panels={
     `<style>.has-p-shaped{padding-top:200px}</style>
      <div class="tm-page has-p-shaped"><div class="p-shaped-container"><div class="adfox-banner-background">Бренд</div></div><article class="keep">Статья</article></div>
      <div class="header-banner-wrapper"><div class="banner-target">AdFox</div></div>
+     <section class="tm-project-block--courses"><ul class="tm-project-block-items">
+       <li class="item" id="course-promo"><a class="title" href="https://fas.st/demo?ref=list&erid=example">Курс</a><div class="properties">Сейчас</div></li>
+       <li class="item keep"><a class="title" href="https://fas.st/demo">Без маркировки</a><div class="properties">Завтра</div></li>
+       <li class="item keep"><a class="title" href="/ru/articles/3/?erid=example">Статья</a><div class="properties">Сегодня</div></li>
+       <li class="item keep"><a class="title" href="https://fas.st/demo?erid=example">Смешанный блок</a><div class="properties"><a href="/ru/articles/4/">Обзор</a></div></li>
+     </ul></section>
      <div class="tm-page__sidebar">
        <div class="block-wrapper" id="empty-rail" style="min-height:2000px"><div class="block"><div class="element-wrapper"><div class="adfox-banner-placeholder">Слот</div></div></div></div>
        <div class="block-wrapper"><div class="block"><section class="keep">Новости</section><div class="element-wrapper"><div class="banner-target">Слот</div></div></div></div>
+       <div class="tm-sexy-sidebar">
+         <div class="tm-layout-sidebar__ads" style="min-height:600px"><div class="element-wrapper half-page"><div class="banner-target">Реклама</div></div></div>
+         <section class="keep tm-article-list-block"><a href="/ru/articles/2/">Смотрите также</a></section>
+         <div class="element-wrapper medium-rectangle tm-layout-sidebar__banner_bottom"><div class="banner-target">Реклама</div></div>
+       </div>
      </div>
      <div class="tm-layout__wrapper"><div class="container-wrapper"><div class="swiper-slide"><div class="banner">
      <button class="advertising-button">Реклама</button><a class="banner-info">Акция</a></div></div></div></div>
@@ -1892,10 +1944,33 @@ for (const [domain,[ads,good]] of Object.entries(panels)) test(domain+' filters 
     assert.equal(r.lostControls,0);
     assert.equal(r.overflow,0);
     assert.equal(await p.locator('.keep').count(),await p.locator('.keep:visible').count());
+    if (domain==='domclick.ru' || domain==='cian.ru') {
+      for (const width of [1500,1120]) {
+        await p.setViewportSize({width,height:width===1500?1000:810});
+        if (domain==='domclick.ru') {
+          assert.equal(await p.locator('#deal').isVisible(),false);
+          assert.equal(await p.locator('header nav').evaluate(n=>n.offsetTop===n.parentElement.offsetTop),true);
+          await p.locator('header nav a[href="#buy"]').click({trial:true});
+        } else {
+          assert.equal(await p.locator('#broker').isVisible(),false);
+          assert.equal(await p.evaluate(()=>document.querySelector('#flat-two').getBoundingClientRect().top-
+            document.querySelector('#flat-one').getBoundingClientRect().bottom),0);
+        }
+      }
+    }
     if (domain==='habr.com') {
       assert.equal(await p.locator('.has-p-shaped').evaluate(e=>getComputedStyle(e).paddingTop),'0px');
       assert.equal(await p.locator('#empty-rail').isVisible(),false);
+      assert.equal(await p.locator('#course-promo').isVisible(),false);
+      const rail=p.locator('.tm-layout-sidebar__ads');
+      for (const width of [1500,1120]) {
+        await p.setViewportSize({width,height:810});
+        assert.equal(await rail.isVisible(),false);
+        await p.getByText('Смотрите также').click({trial:true});
+      }
       assert.equal(await p.locator('.banner-target:visible').count(),0);
+      await rail.evaluate(n=>n.insertAdjacentHTML('beforeend','<article>Материал с пометкой</article>'));
+      assert.equal(await rail.locator('article').isVisible(),true);
     }
     if (domain==='hh.ru') await p.locator('[data-qa="vacancy-serp__vacancy_response"]').click({trial:true});
   });

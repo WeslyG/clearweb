@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.18.0
-! TimeUpdated: 2026-12-31T11:42:43Z
+! Version: 1.2.19.0
+! TimeUpdated: 2027-01-01T01:39:47Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -202,12 +202,13 @@ rbc.ru##aside.bside .sticky-wrapper > .sticky-element > .fox-tail.with-preloader
 !
 ! Домклик. Верхняя полоса, акция в шапке и карусель только с рекламными ссылками.
 domclick.ru##header [class*="ToplineBanner-toplineBanner--"]:has(a[class*="ToplineBanner-link--"]):has([class*="ControlsForBanner-close--"]):not(:has(form, nav, input))
-domclick.ru##header > [class*="TemplateBanner-templateBanner--"]:has(a[class*="TemplateBanner-link--"]:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(nav, form, input, a:not([class*="TemplateBanner-link--"])))
+domclick.ru##header > :is([class*="TemplateBanner-templateBanner--"], [class*="EasyDealBanner-EasyDealBanner--"]):has(a:is([class*="TemplateBanner-link--"], [class*="EasyDealBanner-link--"]):is([href*="?erid=" i], [href*="&erid=" i])):not(:has(nav, form, input, a:not(:is([class*="TemplateBanner-link--"], [class*="EasyDealBanner-link--"]))))
 domclick.ru##header :is([class*="navItem-root--"][class*="navItem-withPromoWidget--"], [class*="header-wrapper--"] > [class*="PromoWidgetWrapper-root--"]):has(a[aria-label^="Ссылка на акцию"]):not(:has(a:not([aria-label^="Ссылка на акцию"]), form, input))
 domclick.ru##section:has(> .swiper > .swiper-wrapper > .swiper-slide a:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(a[href]:not([href*="?erid=" i], [href*="&erid=" i], [href*="/rozygrysh-"]), form, input, article, h2, [data-testid="card"]))
 !
-! Циан. Помощник в выдаче и предложение подбора в правой колонке.
+! Циан. Помощник и подбор в выдаче, предложение подбора в правой колонке.
 cian.ru##:is(div:has(> :is([data-name="CianGtpBanner"], [data-name="NewbuildingBrokerSidebarBanner"]):only-child), [data-name="OfferCardAside"] > div:has(> div:only-child > [data-name="NewbuildingBrokerSidebarDIYBanner"]:only-child > img)):not(:has(form, input, a[href], [data-name="CardComponent"], [data-name="ContactActionsLayout"], article, nav))
+cian.ru##[data-name="Offers"] > div:has(> section[data-name="BrokerBanner"]:only-child button):not(:has(form, input, a[href], [data-name="CardComponent"], [data-name="ContactActionsLayout"], article, nav))
 !
 ! hh.ru. Баннеры AdFox и рекламная строка под поиском. Строки вакансий сохраняются.
 hh.ru##[class*="magritte-grid-row"]:has(> :only-child > .supernova-dashboard-footer:only-child .big-promo-link-wrapper a[href*="//adsrv.hh.ru/"]):not(:has(form, input, h1))
@@ -218,11 +219,12 @@ hh.ru##aside.HH-Banner-Adfox:not(.HHC-Banner-Wrapper > *, .banner-search-place-w
 ! Хабр. Брендирование, AdFox, плавающая полоса и промоблоки в ленте и статьях.
 habr.com##.tm-page.has-p-shaped > .p-shaped-container > .adfox-banner-background
 habr.com#$#.tm-page.has-p-shaped:has(> .p-shaped-container > .adfox-banner-background) { padding-top: 0 !important; }
-habr.com##:is(.header-banner-wrapper, .tm-page__sidebar .block-wrapper:has(> .block:only-child > .element-wrapper:only-child), .tm-page__sidebar .block > .element-wrapper:not(:only-child)):has(.adfox-banner-placeholder, .banner-target):not(:has(article, nav, form, .tm-article-list-block))
+habr.com##:is(.header-banner-wrapper, .tm-page__sidebar .tm-sexy-sidebar > :is(.tm-layout-sidebar__ads, .element-wrapper.medium-rectangle.tm-layout-sidebar__banner_bottom), .tm-page__sidebar .block-wrapper:has(> .block:only-child > .element-wrapper:only-child), .tm-page__sidebar .block > .element-wrapper:not(:only-child)):has(.adfox-banner-placeholder, .banner-target):not(:has(article, nav, form, .tm-article-list-block))
 habr.com##.tm-layout__wrapper > .container-wrapper:has(.swiper-slide .banner > .advertising-button):not(:has(nav, form, article, a:not(.banner-info)))
 habr.com##:is(.tm-articles-list__after-article > .special-container, .tm-article-blocks > .sponsor-block):has(.feed-special-iframe-bridge iframe[src*="//effect.habr.com/"]):not(:has(article, form, .tm-article-body))
 habr.com##section.tm-block:has(a.tm-promo-block__item[href*="//effect.habr.com/"]):not(:has(article, a:not(.tm-promo-block__item)))
 habr.com##:is(.tm-article-list-block__item, .tm-bordered-card):has(> .tm-promo-post-link:only-child a[href*="//effect.habr.com/"]):not(:has(article, .tm-title__link))
+habr.com##.tm-project-block--courses .tm-project-block-items > li.item:not(:only-child):has(> a.title[href^="https://fas.st/"]:is([href*="?erid=" i], [href*="&erid=" i]):first-child + .properties:last-child):not(:has(article, nav, form, button, .tm-title__link, .properties a))
 !
 ! Wildberries. Ссылка на распродажу поверх фотографии товара.
 wildberries.ru##.product-page .swiper > a.mo-badge[class*="promoPanel--"][href^="/promotions/"]:not(:has(ins, del, button, input))
@@ -234,6 +236,7 @@ dns-shop.ru##:is(.products-page__left-block, .products-page__left-block > .inner
 !
 ! Gismeteo. Рекламные места в колонках, над прогнозом и рядом с картами.
 gismeteo.ru##:is(:is(section.top-media-extender, main.content > .content-column > section.section-media):has(> .extender[data-stat-type="media"]:only-child > [id^="media-"]), main.content .section-two-columns > .extender[data-stat-type="media"]:has(> #media-bottom)):not(:has(article, .feed-item, .widget, .maps, nav, form, video[controls]))
+gismeteo.ru##main.content > .content-column > section.section-media:has(> .extender[data-stat-type="media"]:only-child > div:not([id^="media-"]) > a:is([href*="?erid=" i], [href*="&erid=" i]):only-of-type > img):not(:has(article, .feed-item, .widget, .maps, nav, form, video[controls], a[href]:not([href*="erid=" i])))
 ! Полноэкранная вставка и её блокировка прокрутки. Обычные диалоги сохраняются.
 gismeteo.ru##body:has(> section > .extender[data-stat-type="media"] > #fullscreen) > div[class^="csr-uniq"]:has(> div[id^="fa"][class^="csr-uniq"]:only-child > div:empty:not([class]):only-child):not(:has(a, button, input, form, video, dialog, [role="dialog"], [aria-modal="true"]))
 gismeteo.ru#$#body[style*="overflow: hidden"]:has(> section > .extender[data-stat-type="media"] > #fullscreen):has(> div[class^="csr-uniq"] > div[id^="fa"][class^="csr-uniq"]:only-child > div:empty:not([class]):only-child):not(:has(dialog[open], [aria-modal="true"], [role="dialog"]:not([hidden]), > div[class^="csr-uniq"] :is(a, button, input, form, video))) { overflow-y: auto !important; }
@@ -241,3 +244,6 @@ gismeteo.ru#$#body[style*="overflow: hidden"]:has(> section > .extender[data-sta
 gismeteo.ru#$#main.content .section-two-columns > .extender[data-stat-type="media"]:has(> #media-bottom):first-child:not(:has(article, .feed-item, .widget, .maps, nav, form, video[controls])) + .maps:last-child { grid-column: 1 / -1 !important; }
 gismeteo.ru#$#body.page-columns-3:is(.page-index, .page-10-days) > main.content.wrap:has(> .content-column:first-child .section-two-columns > .extender[data-stat-type="media"] > #media-bottom):has(> .content-column:nth-child(2) > .section-media > .extender[data-stat-type="media"] > #media-right) { display: flex !important; justify-content: center !important; }
 gismeteo.ru#$#body.page-columns-3:is(.page-index, .page-10-days) > main.content.wrap:has(> .content-column:first-child .section-two-columns > .extender[data-stat-type="media"] > #media-bottom):has(> .content-column:nth-child(2) > .section-media > .extender[data-stat-type="media"] > #media-right) > .content-column { max-width: 320px !important; min-width: min-content !important; }
+!
+! Лента. Кредитный виджет в шапке.
+lenta.ru##.header__right > .header-promo-place._sber-credit:has(> .sber-credit-widget:only-child > a.sber-credit-widget__link[href^="https://partners.sbermarketing.ru/"]:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(nav, form, input, article, a:not(.sber-credit-widget__link)))
