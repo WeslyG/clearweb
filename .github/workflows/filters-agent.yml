@@ -27,7 +27,7 @@ jobs:
           OUTPUT: ${{ vars.LLM_MAX_OUTPUT_TOKENS }}
           ISSUE: ${{ inputs.issue }}
         run: |
-          test -n "$KEY" && test -n "$URL" && test -n "$MODEL" || { echo "Configure LLM provider according to README.md"; exit 1; }
+          test -n "$KEY" && test -n "$URL" && test -n "$MODEL" || { echo "Configure LLM provider according to GUIDE.md"; exit 1; }
           for number in "$CONTEXT" "$OUTPUT" "$ISSUE"; do
             [[ "$number" =~ ^[1-9][0-9]*$ ]] || exit 1
           done
