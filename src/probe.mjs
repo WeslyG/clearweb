@@ -4,6 +4,7 @@ import { scope, publicUrl } from './lists.mjs';
 function inspect({site,rules}) {
   // Take both measurements in one browser task. A feed can recycle dozens
   // of links between two Playwright calls, even when CSS has no effect.
+  const initialY=scrollY;
   const before=sample(true);
   const css=rules.filter(r=>r.css);
   if (before.blocked || !css.length) return {before,after:before,styleEffects:{}};
@@ -14,7 +15,12 @@ function inspect({site,rules}) {
     const after=sample();
     const styleEffects=css.some(r=>r.style) ? measureStyles(tag,css) : {};
     return {before,after,styleEffects};
-  } finally { tag.remove() }
+  } finally {
+    tag.remove();
+    // Centering a link can change Chrome's scroll anchor while ads are hidden.
+    // Restore the original offset only once the full layout is back.
+    if (scrollY!==initialY) window.scrollTo({top:initialY,behavior:'instant'});
+  }
 
   function sample(measureUnique=false) {
     const visible = el => {
@@ -32,10 +38,16 @@ function inspect({site,rules}) {
     // The ya.ru homepage can contain fewer than 100 characters once the feed is hidden.
     const guarded=site.guard && all(site.guard).some(visible);
     const compactHome=site.domain==='ya.ru' && guarded && all('main > .headline').some(visible);
+    // During Music hydration the Plus offer can account for most of the text.
+    // Require both real controls, not a sidebar link on a loading screen.
+    const usable=el=>visible(el) && el.tabIndex>=0 && !el.closest('[inert],[aria-hidden="true"],[aria-disabled="true"],:disabled');
+    const compactPlayer=site.domain==='music.yandex.ru' && text.length<100 &&
+      all('a[href="/search"]').some(usable) &&
+      all('main [class*="VibePlayerBar_root__"] button[aria-label="Воспроизведение"]').some(usable);
     const blocked = !!document.querySelector('#main-frame-error .error-code') || gate.test(document.title+' '+text.slice(0,380)) ||
       (site.domain==='wildberries.ru' && /возможно,?\s+нужно выключить VPN/i.test(text.slice(0,500))) ||
       /\/(showcaptcha|captcha|challenge)(?:[/?]|$)/i.test(location.pathname) ||
-      (text.length<100 && !compactHome) || (site.guard && !guarded);
+      (text.length<100 && !compactHome && !compactPlayer) || (site.guard && !guarded);
     // Keep labels and links of paid publications visible. Count them separately.
     const preserved=new Set(site.preserve ? all(site.preserve).filter(visible) : []);
     const markers = all('button,span,small,div,p,label,[aria-label]').filter(e=>{
@@ -47,7 +59,13 @@ function inspect({site,rules}) {
     });
     // A substring match also flags ordinary product links with offerId.
     const signals = [...(site.signals||[]),'a:is([href*="?erid=" i],[href*="&erid=" i])', 'iframe[src*="/banners/"]'];
-    const matches=signals.map(s=>all(s).filter(visible));
+    const matches=signals.map(s=>all(s).filter(el=>{
+      if (!visible(el)) return false;
+      if (site.domain!=='gazeta.ru' || el.id!=='adfox_btf_mid') return true;
+      // A home link can replace the ad. Flag any reserved space beyond the link.
+      const link=el.querySelector(':scope > a[href="/"]:only-child');
+      return !visible(link) || el.offsetHeight>link.offsetHeight+2;
+    }));
     // Some paid articles repeat their disclosure outside the header in a wrapper
     // with generated class names. Only the exact disclosure text belongs to the post.
     if (site.paidPosts) for (const el of markers) {
@@ -86,21 +104,19 @@ function inspect({site,rules}) {
           el.matches('[data-creative^="inread"] [class*="creativeContainer_"] > h1:not([id])')) return false;
       return true;
     });
-    const covered=controls.filter(el=>{
-      if (!el.matches('a,button,input,[role="button"]') &&
-          !(site.domain==='ya.ru' && el.matches('textarea[name="text"]'))) return false;
-      const {left,top,width,height}=el.getBoundingClientRect();
+    function coveredAt(el,{left,top,width,height},fragment) {
       const x=left+width/2, y=top+height/2;
       if (x<0 || x>=innerWidth || y<0 || y>=innerHeight) return false;
       const hit=document.elementFromPoint(x,y);
-      if (!hit || el.contains(hit) || hit.contains(el)) return false;
+      if (!hit || el.contains(hit) || (fragment===undefined && hit.contains(el))) return false;
       // A fixed bar may cover a card at one scroll offset. Verify an actual
       // hit on the same link after centering it, then restore the original view.
       if (site.sticky && hit.closest(site.sticky) && el.matches('a[href]')) {
         const start=scrollY;
         try {
           window.scrollBy({top:y-innerHeight/2,behavior:'instant'});
-          const rect=el.getBoundingClientRect();
+          const rect=fragment===undefined ? el.getBoundingClientRect() : el.getClientRects()[fragment];
+          if (!rect || rect.width<=1 || rect.height<=1) return true;
           const target=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
           if (target && el.contains(target)) return false;
         } finally { window.scrollTo({top:start,behavior:'instant'}) }
@@ -117,6 +133,15 @@ function inspect({site,rules}) {
         }
       }
       return true;
+    }
+    const covered=controls.filter(el=>{
+      if (!el.matches('a,button,input,[role="button"]') &&
+          !(site.domain==='ya.ru' && el.matches('textarea[name="text"]'))) return false;
+      // A wrapped hh.ru headline can have its centre between lines. Recheck
+      // the same fragment after scrolling, even if another line is reachable.
+      if (site.domain==='hh.ru' && el.matches('a[data-qa="serp-item__title"][href]'))
+        return [...el.getClientRects()].some((r,i)=>r.width>1 && r.height>1 && coveredAt(el,r,i));
+      return coveredAt(el,el.getBoundingClientRect());
     }).length;
     return {blocked:!!blocked,hits,unique,signals:candidates.size,preserved:preserved.size,
       signalCounts:{labels:markers.length,site:matches.slice(0,-2).map(m=>m.length),erid:matches.at(-2).length,frames:matches.at(-1).length},
@@ -186,6 +211,15 @@ export function validDestination(site,url) {
   const u = new URL(url);
   return u.protocol==='https:' && !u.port && !u.username && !u.password &&
     [site.domain,...(site.redirects||[])].some(d=>scope(u.hostname,d));
+}
+
+// Gazeta briefly leaves the site in a fresh context. Never accept the intermediate
+// page as an audit result or use it to discover the next article.
+export function allowedNavigation(site,url,method) {
+  if (validDestination(site,url)) return true;
+  if (site.domain!=='gazeta.ru' || method!=='GET') return false;
+  const u=new URL(url);
+  return u.origin==='https://id.sber.ru' && !u.username && !u.password;
 }
 
 export async function nextPage(page,site) {

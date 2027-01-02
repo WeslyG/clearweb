@@ -2,10 +2,10 @@ import { chromium } from 'playwright';
 import { appendFileSync,existsSync,mkdirSync,readFileSync,writeFileSync } from 'node:fs';
 import { load,rulesForHost } from './lists.mjs';
 import { ruleCounts } from './budget.mjs';
-import { compare,nextPage,updateHistory,validDestination } from './probe.mjs';
+import { allowedNavigation,compare,nextPage,updateHistory,validDestination } from './probe.mjs';
 import { closeE1Ad } from './e1.mjs';
 import { changesSince,changeSummary,scrollWithRules,withScroll } from './daily.mjs';
-import { collectSite,chromeQueue,siteVerdict } from './coverage.mjs';
+import { collectSite,chromeQueue,deepScrollDistance,siteVerdict } from './coverage.mjs';
 import { dailySizes,proofKey,linesWithoutEffect } from './release.mjs';
 
 const {rules,sites,version}=load();
@@ -45,7 +45,7 @@ async function run(site,viewport,rows,signal) {
     await ctx.route('**/*',async route=>{
       try {
         const req=route.request();
-        if (req.isNavigationRequest() && !req.frame().parentFrame() && !validDestination(site,req.url()))
+        if (req.isNavigationRequest() && !req.frame().parentFrame() && !allowedNavigation(site,req.url(),req.method()))
           await route.abort();
         else await route.continue();
       } catch { await route.abort().catch(()=>{}) }
@@ -64,12 +64,15 @@ async function run(site,viewport,rows,signal) {
         const e1=site.domain==='e1.ru';
         const wb=site.domain==='wildberries.ru';
         const ozon=site.domain==='ozon.ru';
-        const checkFeed=e1 || site.domain==='pikabu.ru';
+        const distance=deepScrollDistance(site,key.page);
+        const checkFeed=distance>0;
         const e1Article=e1 && key.page==='detail';
         const visitUrl=page.url();
         // Food can render a skeleton and a temporary footer before loading the carousel.
         const foodHome=i===0 && ['eda.yandex.ru','eda.yandex'].includes(site.domain);
-        await page.waitForTimeout(foodHome ? 9500 : site.domain==='rutube.ru' ? 5000 : 2100);
+        // Music remounts the player during startup. Observe the delayed guest dialog too.
+        const music=site.domain==='music.yandex.ru';
+        await page.waitForTimeout(foodHome ? 9500 : music ? 6000 : site.domain==='rutube.ru' ? 5000 : 2100);
         if (wb) {
           const ready=key.page==='detail' ? '.product-page [class*="productTitle--"]' : 'article.product-card a.j-card-link';
           await page.locator(ready).first().waitFor({state:'visible',timeout:6500});
@@ -78,6 +81,12 @@ async function run(site,viewport,rows,signal) {
           // A banner may link to a product before any actual tiles are available.
           const ready=key.page==='detail' ? '[data-widget="webPrice"]' : site.follow.link;
           await page.locator(ready).first().waitFor({state:'visible',timeout:6500});
+        }
+        const gazeta=site.domain==='gazeta.ru';
+        if (gazeta) {
+          await page.locator(site.guard).filter({visible:true}).first().waitFor({timeout:10000});
+          // The first headlines can appear before the infinite scroll handler is ready.
+          await page.waitForTimeout(1200);
         }
         const active=rulesForHost(rules,new URL(page.url()).hostname);
         const unlock=e1Article && active.find(r=>r.style?.startsWith('overflow-y:'));
@@ -101,19 +110,42 @@ async function run(site,viewport,rows,signal) {
           }
         }
         if (site.follow?.from===i) detail=await nextPage(page,site);
+        // RBC updates the URL in place as the next story enters the viewport.
+        // Only accept that change while the original article is still mounted.
+        const headline=site.domain==='rbc.ru' && key.page==='detail'
+          ? await page.evaluateHandle(()=>document.querySelector('article h1')) : null;
+        const sameFeed=async()=>headline
+          ? new URL(page.url()).origin===new URL(visitUrl).origin &&
+            await headline.evaluate(el=>!!el?.isConnected)
+          : page.url()===visitUrl;
         // The decorative background behind OK's form is clipped, not a list.
         const dns=site.domain==='dns-shop.ru';
         const store=dns || wb || ozon;
-        const documentOnly=checkFeed || site.domain==='ok.ru' || store;
+        const documentOnly=checkFeed || site.domain==='ok.ru' || store || gazeta;
         // The product gallery consumes wheel input. Use the page gutter in both directions.
         const wheelX=store && key.page==='detail' ? Math.floor(viewport.width/30) : undefined;
-        // Reach the next batch of products in the listing.
-        const delta=key.page==='detail' ? 1650 : wb ? 5000 : ozon ? 3000 : 1650;
+        // Gazeta appends an article and its sidebar near the end of the initial document.
+        let delta=gazeta ? await page.evaluate(()=>Math.max(1,document.documentElement.scrollHeight-innerHeight-100))
+          : key.page==='detail' ? 1650 : wb ? 5000 : ozon ? 3000 : 1650;
         let scroll;
-        if (daily || checkFeed || store) scroll=await scrollWithRules(page,active,delta,1100,documentOnly,wheelX);
+        if (daily || site.roundTrip || checkFeed || store) scroll=await scrollWithRules(page,active,delta,1100,documentOnly,wheelX);
         else {
           await page.mouse.wheel(0,1650);
           await page.waitForTimeout(1600);
+        }
+        if (gazeta && scroll!=='blocked') {
+          const appended=page.locator('._s_added_article article.b_article').first();
+          // Media loading during the first wheel event can move the end of the page.
+          if (scroll==='moved' && !await appended.isVisible()) {
+            const rest=await page.evaluate(()=>document.documentElement.scrollHeight-innerHeight-scrollY);
+            if (rest>2) {
+              const retry=await scrollWithRules(page,active,rest,1100,true);
+              if (retry==='moved') delta+=rest;
+              if (retry==='blocked') scroll=retry;
+            }
+          }
+          if (scroll!=='blocked') await appended.waitFor({timeout:12000});
+          await page.waitForTimeout(1000);
         }
         // DNS initially serves an empty carousel. Only its populated state can prove a clean feed.
         if (dns && i===0) await page.locator('.homepage__stories .story-card').first().waitFor({state:'visible',timeout:5000});
@@ -121,22 +153,23 @@ async function run(site,viewport,rows,signal) {
           ? withScroll(await compare(page,site,rulesForHost(rules,new URL(page.url()).hostname)),scroll)
           : {status:'unavailable'};
         rows.push({...key,pos:'top',...a});
-        let lower;
+        let lower,backAtArticle;
         if (checkFeed && b.hits) {
-          if (scroll==='moved' && page.url()===visitUrl) {
-            // Check late ad slots and Pikabu's next batch of stories.
-            const distance=e1 ? (e1Article ? 10500 : 4800) : 11000;
+          if (scroll==='moved' && await sameFeed()) {
             const deep=await scrollWithRules(page,active,distance,1800,true);
-            if (page.url()===visitUrl) {
+            if (await sameFeed()) {
               lower=withScroll(await compare(page,site,active),deep);
               b.returnScroll=await scrollWithRules(page,active,-16000,1100,true);
+              // An inter-article banner may finish loading on the way back.
+              if (headline && page.url()===visitUrl && await sameFeed())
+                backAtArticle=await compare(page,site,active);
             }
           }
           if (b.returnScroll==='blocked') b.status='regression';
           if (b.returnScroll!=='moved' && b.status==='ok') b.status='review';
           if (page.url()!==visitUrl) b.status='unavailable';
         }
-        if (daily && site.roundTrip && !checkFeed && b.hits && scroll==='moved') {
+        if (site.roundTrip && !checkFeed && b.hits && scroll==='moved') {
           b.returnScroll=await scrollWithRules(page,active,-delta,800,documentOnly,wheelX);
           if (b.returnScroll==='blocked') b.status='regression';
           if (b.returnScroll!=='moved' && b.status==='ok') b.status='review';
@@ -144,6 +177,7 @@ async function run(site,viewport,rows,signal) {
         }
         rows.push({...key,pos:'scroll',...b});
         if (lower) rows.push({...key,pos:'deep',...lower});
+        if (backAtArticle) rows.push({...key,pos:'back',...backAtArticle});
         if (i===0 && site.recheckHomeSeconds && b.status!=='unavailable') {
           let back;
           if (daily) back=await scrollWithRules(page,active,-1650,site.recheckHomeSeconds*1000);
@@ -218,6 +252,8 @@ if (chrome.length) {
 }
 summary.push('## Итоги по доменам','');
 for (const [domain,status] of Object.entries(verdicts)) summary.push('- '+domain+' — '+status);
+if (results.some(row=>row.site==='music.yandex.ru' && rules.some(r=>r.scriptlet && row.hits?.[r.id])))
+  summary.push('- Музыка — видна цель команды AdGuard. Публичная проверка не нажимала «Закрыть».');
 for (const row of results.filter(r=>r.e1Ad && r.pos==='scroll'))
   summary.push('- Е1, статья '+row.width+' px — окно `'+row.e1Ad+'`, вниз `'+row.scroll+'`, обратно `'+(row.returnScroll||'—')+'`');
 summary.push('');

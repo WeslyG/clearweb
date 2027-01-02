@@ -18,7 +18,7 @@ const saved=existsSync(file) && JSON.parse(readFileSync(file,'utf8'));
 const results=saved?.run===run ? saved.results : {};
 const receipt=domain=>dir+'/by-site/'+domain+'.chrome.json';
 let confirmation;
-const manual=args[0]?.match(/^--verify-(orders|profile)$/)?.[1];
+const manual=args[0]?.match(/^--verify-(orders|profile|inbox)$/)?.[1];
 if (focused && (args[0]==='--verify' || manual)) {
   const [,domain,scroll,...visits]=args;
   const site=sites.find(s=>s.domain===domain);

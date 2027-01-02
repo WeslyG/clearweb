@@ -56,6 +56,14 @@ export async function collectSite(site,sizes,visit,timeoutMs) {
   return rows;
 }
 
+// Extra wheel distance after the first scroll to load late placements.
+export function deepScrollDistance(site,page) {
+  if (site.domain==='e1.ru') return page==='detail' ? 10500 : 4800;
+  if (site.domain==='pikabu.ru') return 11000;
+  if (site.domain==='rbc.ru') return page==='detail' ? 1750 : 2050;
+  return 0;
+}
+
 export function siteVerdict(site,rows,sizes) {
   if (site.manual) return 'manual';
   const own=rows.filter(r=>r.site===site.domain);
@@ -65,8 +73,9 @@ export function siteVerdict(site,rows,sizes) {
   for (const {width} of sizes) {
     for (const page of pageIds(site)) {
       const positions=['top','scroll'];
-      if (site.domain==='e1.ru' || site.domain==='pikabu.ru') {
+      if (deepScrollDistance(site,page)) {
         positions.push('deep');
+        if (site.domain==='rbc.ru' && page==='detail') positions.push('back');
         const middle=own.find(r=>r.width===width && r.page===page && r.pos==='scroll');
         if (middle?.scroll!=='moved' || middle.returnScroll!=='moved') return 'incomplete';
       }

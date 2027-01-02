@@ -5,16 +5,20 @@ import { createHash } from 'node:crypto';
 export const scope = (host, domain) => host === domain || host.endsWith('.' + domain);
 export const rulesForHost = (rules, host) => rules.filter(r => r.domains.some(d => scope(host,d)));
 
-// Exact allowlist. Extending a selector or adding a second click requires code review.
+// Exact allowlist. Each approved dialog has its own target and time limit.
 const closeMusicAd = '[data-floating-ui-portal] [role="dialog"][aria-modal="true"][class*="CommunicationModal_root__"]:has([class*="CommunicationModal_disclaimer__"]) button[aria-label="Закрыть"][class*="CommunicationModal_closeButton__"]';
-const musicRule = `music.yandex.ru#%#//scriptlet('trusted-click-element', '${closeMusicAd}', 'clickType:native', '', '', '60')`;
+export const closeMusicOffer = '[data-floating-ui-portal] [role="dialog"][aria-modal="true"][class*="PaywallModal_root__"]:has([class*="PaywallRU_root__"] [class*="TopSectionRU_services__"]):not(:has(form)):not(:has(input)) > [class*="PaywallModal_content__"] > header[class*="PaywallModal_header__"] > button[type="button"][aria-label="Закрыть"][class*="PaywallModal_closeButton__"]:only-child:enabled:not([form]):not([aria-disabled="true"])';
+const musicActions = new Map([[closeMusicAd,60],[closeMusicOffer,10]].map(([selector,seconds])=>[
+  `music.yandex.ru#%#//scriptlet('trusted-click-element', '${selector}', 'clickType:native', '', '', '${seconds}')`,selector,
+]));
 
 // Exact text protects counters. The sidebar and the avatar dropdown have separate layouts.
 const avitoBadges=new Map([
   ['avito.ru#?#[data-marker="profile-sidebar"] a.js-sidebar-menu-list-item-link + div:last-child:not([role]):not(:has(*)):contains(/^Новое$/)','menu'],
   ['avito.ru#?#[data-marker="header/tooltip-list-item"] > a > span > div:only-child:not([role]):has(> span:only-child:not([role])):not(:has(> span > *)):contains(/^Новое$/)','dropdown'],
 ]);
-const manualHosts=new Map([['market.yandex.ru','orders'],['market.ya.ru','orders'],['avito.ru','profile']]);
+const manualHosts=new Map([['market.yandex.ru','orders'],['market.ya.ru','orders'],['avito.ru','profile'],
+  ['app.mail.ru','inbox'],['e.mail.ru','inbox']]);
 
 // Only the two known Market feed layouts may lose their wrapper boxes.
 const loader='[data-apiary-widget-name="@yandex-market/LazyLoader-market"] > div > div';
@@ -86,7 +90,10 @@ const e1Styles=new Map([
   ['.notify-messages-popups:has(p > a[href="/cookie-policy/"]):has(button:only-child):not(:has(form, input, [role="dialog"], a[href]:not([href="/cookie-policy/"])))','position: static !important;'],
   ['body[style*="overflow: hidden"]:has([data-page] > [data-creative="fullscreen"]):has(> div[class^="csr-uniq"] > div[id^="fa"][class^="csr-uniq"]:only-child > div:empty:not([class]):first-child + div[class^="csr-uniq"]:empty:last-child):not(:has(dialog[open], [aria-modal="true"], [role="dialog"]:not([hidden]), > div[class^="csr-uniq"] :is(a, button, form, input, video)))','overflow-y: auto !important;'],
   ['main .gridContainer > .gridTwoThirdLaptop:has(+ .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child)','grid-column: 1 / -1 !important;'],
+  // ready also parses the previously published list for comparison.
   ['main .gridContainer > .gridOneThirdLaptop:not(.inline-adv-slot):has(+ .gridOneThirdLaptop + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child, + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child)','grid-column: span 3 !important;'],
+  ['main .gridContainer > .gridOneThirdLaptop:not(.inline-adv-slot):is(:has(+ .gridOneThirdLaptop + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child, + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child), .gridTwoThirdLaptop + .gridTwoThirdLaptop + .gridOneThirdLaptop.w-100 + .w-100:has(+ .gridOneThirdLaptop.w-100 + .gridHalfLaptop + .gridHalfLaptop), .gridTwoThirdLaptop + .gridTwoThirdLaptop + .gridOneThirdLaptop.w-100 + .gridOneThirdLaptop.w-100 + .w-100:has(+ .gridHalfLaptop + .gridHalfLaptop))','grid-column: span 3 !important;'],
+  ['main .gridContainer > .gridOneThirdLaptop > a[class*="mainLink_"][href*="/text/"] + [class*="textBox_"] > a[class*="title_"][href*="/text/"]:first-child:has(+ [class*="content_"]:last-child > a[class*="uiButton_"][href*="/text/"]:only-child)','align-self: stretch !important; padding-bottom: 16px !important; margin-bottom: -16px !important;'],
   ['main .gridContainer > .gridTwoThirdLaptop:has(+ .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child) > div > article','max-width: none !important;'],
 ]);
 
@@ -130,7 +137,8 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
       throw Error('Invalid or repeated site: ' + site.domain);
     domains.add(site.domain);
     if ('manualChecks' in site && (!manualHosts.has(site.domain) ||
-        site.manual || !Array.isArray(site.manualChecks) || site.manualChecks.length!==1 ||
+        Boolean(site.manual)!==(manualHosts.get(site.domain)==='inbox') ||
+        !Array.isArray(site.manualChecks) || site.manualChecks.length!==1 ||
         site.manualChecks[0]!==manualHosts.get(site.domain))) throw Error('Unknown manual check');
     for (const page of site.pages || []) publicUrl(page,site);
     if ('recheckHomeSeconds' in site && (site.manual || !Number.isInteger(site.recheckHomeSeconds) ||
@@ -155,10 +163,10 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
     if (!line || line.startsWith('!')) continue;
     const item = RuleParser.parse(line);
     const targets = item.domains?.children?.map(d=>d.value) || [];
-    const trusted = item.type === 'ScriptletInjectionRule' && line === musicRule;
+    const trusted = item.type === 'ScriptletInjectionRule' && musicActions.has(line);
     const badge = item.type==='ElementHidingRule' &&
       sites.some(s=>s.domain==='avito.ru' && s.manualChecks?.includes('profile')) && avitoBadges.get(line);
-    const selector = trusted ? closeMusicAd : item.body?.selectorList?.value;
+    const selector = trusted ? musicActions.get(line) : item.body?.selectorList?.value;
     const style = item.body?.declarationList?.value;
     const fail = msg => { throw Error('filter.txt:'+(i+1)+' '+msg) };
     if (!targets.length || targets.some(d=>!domains.has(d)) || item.exception ||
@@ -179,6 +187,9 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
         selector==='.tm-page.has-p-shaped:has(> .p-shaped-container > .adfox-banner-background)' &&
         style==='padding-top: 0 !important;';
       const e1Fix=targets.length===1 && targets[0]==='e1.ru' && e1Styles.get(selector)===style && e1Styles.has(selector);
+      const vkFix=targets.length===1 && targets[0]==='vk.ru' &&
+        selector==='#spa_layout_content [class*="CatalogPage__installed--"]:first-child:has(+ div:last-child a[href^="/"] [class*="GamesHeroBanner__contentContainer--"]):not(:has(+ div:last-child :is(nav, form, input, article, [data-post-id], a:not([href^="/"])))) > div:only-child' &&
+        style==='flex-basis: auto !important;';
       const pikabuFix=targets.length===1 && targets[0]==='pikabu.ru' &&
         ((selector==='body > div:has(> [class*="PopoverBase__popover--"]:only-child [class*="Popover__popover--"] a[href$="/go/cookie"]):has(button):not(:has(form, input, [role="dialog"], a[href]:not([href$="/go/cookie"])))' &&
           style==='position: static !important; transform: none !important; width: fit-content !important; margin-inline: auto !important;') ||
@@ -189,7 +200,10 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
         kinopoiskStyles.has(selector) && kinopoiskStyles.get(selector)===style;
       const gismeteoFix=targets.length===1 && targets[0]==='gismeteo.ru' &&
         gismeteoStyles.has(selector) && gismeteoStyles.get(selector)===style;
-      if (!gismeteoFix && !kinopoiskFix && !rutubeFix && !marketFix && !diskFix && !avitoFix && !habrFix && !e1Fix && !pikabuFix) fail('Review new CSS declarations before enabling them');
+      const gazetaFix=targets.length===1 && targets[0]==='gazeta.ru' &&
+        selector==='._s_added_article aside.b_aside > ._sticky > #adfox_btf_mid:has(> a[href="/"]:only-child)' &&
+        style==='min-height: 0 !important;';
+      if (!vkFix && !gazetaFix && !gismeteoFix && !kinopoiskFix && !rutubeFix && !marketFix && !diskFix && !avitoFix && !habrFix && !e1Fix && !pikabuFix) fail('Review new CSS declarations before enabling them');
     }
     for (const domain of targets) {
       const key = domain + '\n' + selector;
@@ -198,6 +212,7 @@ export function load(text = readFileSync('filter.txt','utf8'), sites = JSON.pars
     }
     const id = createHash('sha256').update(line).digest('hex').slice(0,12);
     const rule = {domains:targets,selector,style,id,line:i+1};
+    if (targets.length===1 && manualHosts.get(targets[0])==='inbox') rule.manualCheck='inbox';
     // Shared home and order widgets still require a separate signed-in order check.
     if (!trusted && !style && selector.includes('[data-zone-name="insuranceWidget"]') &&
         (/^\[data-auto="(?:order-group|orders|order-item)"\]/.test(selector) ||

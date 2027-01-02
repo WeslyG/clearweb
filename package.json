@@ -7,6 +7,7 @@
   },
   "scripts": {
     "test": "node --test",
+    "verify:music": "node src/verify-music.mjs",
     "check": "node src/check.mjs",
     "daily": "node src/audit.mjs --daily",
     "chrome": "node src/chrome.mjs",

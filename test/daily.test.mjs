@@ -30,6 +30,81 @@ for (const domain of ['e1.ru','pikabu.ru']) test(domain+' needs the lazy region 
   assert.equal(siteVerdict(site,rows,sizes),'incomplete');
 });
 
+test('RBC needs the delayed home slider and the original story after scrolling back at both widths',()=>{
+  const s=site('rbc.ru');
+  const rows=ok(s,'example');
+  for (const {width} of dailySizes) {
+    assert.equal(siteVerdict(s,rows,dailySizes),'incomplete');
+    rows.push({site:s.domain,page:1,width,pos:'deep',status:'ok',hits:{}});
+    rows.push({site:s.domain,page:'detail',width,pos:'deep',status:'ok',hits:{}});
+    assert.equal(siteVerdict(s,rows,dailySizes),'incomplete');
+    rows.push({site:s.domain,page:'detail',width,pos:'back',status:'ok',hits:{}});
+  }
+  assert.equal(siteVerdict(s,rows,dailySizes),'ok');
+  const middle=rows.find(row=>row.page===1 && row.pos==='scroll');
+  delete middle.returnScroll;
+  assert.equal(siteVerdict(s,rows,dailySizes),'incomplete');
+});
+
+test('Mail inbox needs separate fresh, rule-bound evidence on both widths without visiting private URLs',()=>{
+  const now=Date.now(),completedAt=new Date(now-5000).toISOString();
+  const candidate={sites,rules}, base={rules:rules.filter(r=>r.manualCheck!=='inbox')};
+  const hosts=['app.mail.ru','e.mail.ru'];
+  const reports=new Map();
+  for (const host of hosts) {
+    const s=site(host), key=proofKey(s,rules);
+    assert.ok(s.manual && !s.pages);
+    const own=rules.filter(r=>r.domains.includes(host) && r.manualCheck==='inbox');
+    assert.equal(own.length,1);
+    const rows=[{site:host,status:'manual',page:'—'}];
+    const samples=dailySizes.map(({width})=>({visit:width+'/inbox',scroll:'both',effects:{[own[0].id]:1}}));
+    const inbox={key,run:completedAt,checkedAt:completedAt,status:'ok',samples};
+    reports.set(host,{key,completedAt,rows,inbox});
+  }
+  const check=()=>assessRelease(base,candidate,reports,now);
+  assert.deepEqual(check().inbox,hosts);
+  assert.deepEqual(check().unproven,[]);
+  const [panel,folder]=reports.values(), valid=panel.inbox;
+  for (const receipt of [undefined,folder.inbox,{...valid,run:'old'},{...valid,key:'different'},
+    {...valid,samples:valid.samples.slice(1)},{...valid,samples:valid.samples.map(s=>({...s,scroll:'blocked'}))},
+    {...valid,samples:folder.inbox.samples}]) {
+    panel.inbox=receipt;
+    assert.deepEqual(check().hold,[hosts[0]]);
+  }
+  panel.inbox={...valid,samples:valid.samples.map(s=>({...s,effects:{}}))};
+  assert.equal(check().unproven.length,1);
+  panel.inbox=valid;
+  assert.deepEqual(assessRelease(base,candidate,reports,now+14400000).hold,hosts);
+  panel.rows[0].status='unavailable';
+  assert.deepEqual(check().hold,[hosts[0]]);
+  assert.throws(()=>load(readFileSync('filter.txt','utf8'),[{domain:'example.org',manual:true,manualChecks:['inbox']}]),/Unknown manual check/);
+});
+
+test('Music requires a separate complete proof and keeps unrelated findings on hold',()=>{
+  const s=site('music.yandex.ru');
+  const rule=rules.find(r=>r.scriptlet && r.selector.includes('PaywallModal_closeButton'));
+  const candidate={sites:[s],rules};
+  const base={sites:[s],rules:rules.filter(r=>r!==rule)};
+  const now=Date.now(),completedAt=new Date(now-1500).toISOString(),key=proofKey(s,rules);
+  const rows=ok(s,rule.id);
+  const signals=s.signals.map(sel=>Number(sel.includes('PaywallModal_root__')));
+  for (const r of rows) Object.assign(r,{status:'review',remaining:1,signalsAfter:1,unresolved:{site:signals}});
+  const samples=dailySizes.flatMap(({width})=>[1,2].map(page=>({width,page,closeMs:2100,scroll:page===1?'edge':'moved'})));
+  const test={rule:rule.id,run:completedAt,key,samples,checkedAt:new Date(now).toISOString()};
+  const check=(offer,data=rows)=>assessRelease(base,candidate,new Map([[s.domain,{key,completedAt,rows:data,offer}]]),now);
+  assert.deepEqual(check(test).viaMusicOffer,[s.domain]);
+  assert.deepEqual(check(test).unproven,[]);
+  assert.equal(rows[0].status,'review');
+  for (const proof of [undefined,{...test,key:'old'},{...test,rule:'other'},{...test,run:'old'},
+    {...test,samples:samples.slice(1)},{...test,samples:[...samples,samples[0]]},
+    {...test,samples:samples.map(r=>({...r,closeMs:10000}))},
+    {...test,samples:samples.map(r=>({...r,scroll:'edge'}))}])
+    assert.deepEqual(check(proof).hold,[s.domain]);
+  for (const issue of [{status:'regression'},{signalsAfter:2},{remaining:2},{covered:1},{lostControls:1},
+    {scroll:'uncertain'},{returnScroll:'blocked'},{unresolved:{site:[1]}},{hits:{}}])
+    assert.deepEqual(check(test,rows.map((r,i)=>i===1?{...r,...issue}:r)).hold,[s.domain]);
+});
+
 test('AdGuard selects every rule on the intended hosts and rejects unsupported states',()=>{
   const text=readFileSync('filter.txt','utf8');
   checkEngine(text);

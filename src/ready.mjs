@@ -18,7 +18,8 @@ for (const {domain,manualChecks=[]} of candidate.sites) {
   if (existsSync(file)) {
     try {
       const proof=JSON.parse(readFileSync(file,'utf8'));
-      for (const check of ['chrome',...manualChecks]) {
+      const extra=domain==='music.yandex.ru' ? ['offer'] : [];
+      for (const check of ['chrome',...manualChecks,...extra]) {
         delete proof[check];
         const receipt='reports/target/by-site/'+domain+'.'+check+'.json';
         if (existsSync(receipt)) proof[check]=JSON.parse(readFileSync(receipt,'utf8'));

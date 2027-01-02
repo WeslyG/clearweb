@@ -5,7 +5,7 @@ import { scriptlets } from '@adguard/scriptlets';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { load,scope,publicUrl,rulesForHost } from '../src/lists.mjs';
-import { compare,nextPage,updateHistory,validDestination } from '../src/probe.mjs';
+import { allowedNavigation,compare,nextPage,updateHistory,validDestination } from '../src/probe.mjs';
 import { changesSince,scrollWithRules,withScroll } from '../src/daily.mjs';
 
 const {rules,sites}=load();
@@ -662,6 +662,57 @@ test('Kinopoisk only unlocks an identified ad, never another modal',async()=>{
   });
 });
 
+for (const [width,height,bannerHeight,gap] of [[1500,1000,101,34],[1120,810,86,29]]) {
+  test('Zvuk removes the top promotion and its margin at '+width+'px, including a late rerender',async()=>{
+    await fixture('zvuk.com',`
+      <style>.SingleBanner_root__demo{height:${bannerHeight}px;margin-bottom:${gap}px}
+        h5{margin:0}main{min-height:2000px}</style>
+      <header><a href="/search">Поиск</a><button aria-label="Профиль">Вход</button></header>
+      <main><nav><a href="/popular">Популярное</a></nav>
+        <div class="feed">
+          <div class="SingleBanner_root__demo">
+            <button aria-label="Закрыть">×</button><a href="https://create.zvuk.com/">Создать трек</a>
+          </div>
+          <h5>Недавнее</h5><a class="RecentListening_card__demo" href="/playlist/demo">Подборка</a>
+          <audio controls></audio>
+        </div>
+      </main>`,async(p,r)=>{
+      assert.equal(r.status,'ok');
+      assert.deepEqual([r.signalsBefore,r.signalsAfter,r.lostControls,r.covered,r.overflow],[1,0,0,0,0]);
+      assert.deepEqual(Object.values(r.unique),[1]);
+      const banner=p.locator('.SingleBanner_root__demo');
+      assert.equal(await banner.isVisible(),false);
+      await banner.evaluate(el=>el.replaceWith(el.cloneNode(true)));
+      assert.equal(await banner.isVisible(),false);
+      assert.equal((await p.locator('h5').boundingBox()).y,(await p.locator('.feed').boundingBox()).y);
+      for (const name of ['Поиск','Популярное','Подборка'])
+        await p.getByRole('link',{name}).click({trial:true});
+      assert.ok(await p.locator('audio[controls]').isVisible());
+      assert.equal(await scrollWithRules(p,[],850,0,true),'moved');
+      assert.equal(await scrollWithRules(p,[],-850,0,true),'moved');
+    },{width,height});
+  });
+}
+
+test('Zvuk keeps music links, forms, player controls and banners outside the feed',async()=>{
+  const banner=body=>`<div class="SingleBanner_root__sample"><button aria-label="Закрыть">×</button>${body}</div>`;
+  const create='<a href="https://create.zvuk.com/">Создать трек</a>';
+  await fixture('zvuk.com',`
+    <header>${banner(create)}</header>
+    <main><nav><a href="/popular">Популярное</a></nav>
+      ${banner('<a href="/playlist/demo">Послушать</a>')}
+      ${banner(create+'<a href="/playlist/demo">Другие треки</a>')}
+      ${banner(create+'<form><input></form>')}
+      ${banner(create+'<audio controls></audio>')}
+      <div class="SingleBanner_root__sample">${create}</div>
+    </main>`,async(p,r)=>{
+    assert.equal(r.status,'review');
+    assert.equal(r.lostControls,0);
+    assert.equal(r.signalsAfter,5);
+    assert.equal(await p.locator('.SingleBanner_root__sample:visible').count(),6);
+  });
+});
+
 test('Rutube retains every video, closes the gaps and keeps both scroll axes usable',async()=>{
   const slide=path=>'<li class="wdp-slider-module__slide"><a class="wdp-slider-item-module__link" href="'+path+'">Открыть</a></li>';
   const slider='<div class="wdp-slider-module__root"><div class="wdp-slider-module__wrap"><ul class="wdp-slider-module__slides-container">'+
@@ -754,6 +805,20 @@ test('E1 only counts reachable links as available beside the sticky header',asyn
   });
 });
 
+test('E1 rechecks footer links below the sticky bar and restores the scroll position',async()=>{
+  await fixture('e1.ru',`
+    <header><div class="sticky_demo" style="position:fixed;inset:0 0 auto;height:1px;z-index:1"></div></header>
+    <footer><a href="/text/story" style="position:absolute;top:740px;height:20px">Новость</a></footer>`,async(p,r,site)=>{
+    await p.evaluate(()=>scrollTo(0,720));
+    const cover=height=>compare(p,site,[{id:'bar',selector:'.sticky_demo',style:'height:'+height,
+      css:'.sticky_demo {height:'+height+' !important}'}]);
+    assert.equal((await cover('56px')).covered,0);
+    assert.equal(await p.evaluate(()=>scrollY),720);
+    assert.equal((await cover('100vh')).covered,1);
+    assert.equal(await p.evaluate(()=>scrollY),720);
+  });
+});
+
 test('E1 uses freed columns, leaves consent available and preserves unrelated popups',async()=>{
   const slot='<div class="inline-adv-slot gridOneThirdLaptop"><div data-creative="test"><div class="creativeBox_demo">Реклама</div></div></div>';
   await fixture('e1.ru',`
@@ -774,6 +839,80 @@ test('E1 uses freed columns, leaves consent available and preserves unrelated po
       assert.deepEqual(await p.locator('.notify-messages-popups').evaluateAll(els=>els.map(e=>getComputedStyle(e).position)),['static','fixed']);
       assert.equal(await p.locator('.notify-messages-popups button:visible').count(),2);
     });
+});
+
+const e1News='<div class="w-100 gridOneThirdLaptop"><article><a href="/text/story">Новость</a></article></div>';
+const e1Wide='<div class="gridTwoThirdLaptop">Подборка</div>';
+const e1Halves='<div class="gridHalfLaptop">Обзор</div>'.repeat(2);
+const e1Rows=`<style>
+  .gridContainer{display:grid;grid-template-columns:repeat(6,1fr);width:960px;gap:16px 12px}
+  .gridOneThirdLaptop{grid-column:span 2}.gridTwoThirdLaptop{grid-column:span 4}.gridHalfLaptop{grid-column:span 3}
+</style><main><div class="gridContainer">${e1News+e1Wide+e1Wide+e1News+e1News.repeat(2)+e1Halves+e1News.repeat(3)}</div></main>`;
+const e1Poll=`<style>
+  .poll{position:relative;width:450px;height:368px;text-align:center}
+  .mainLink_demo{display:block;height:100%}
+  .textBox_demo{display:flex;flex-direction:column;align-items:center;position:absolute;inset:0;top:160px;bottom:auto}
+  .title_demo{line-height:24px}.content_demo{margin-top:16px}
+  .uiButton_demo{display:block;line-height:40px}
+</style><main><div class="gridContainer"><div class="poll gridOneThirdLaptop">
+  <a class="mainLink_demo" href="/text/poll">Опрос</a>
+  <div class="textBox_demo"><a class="title_demo" href="/text/poll">Вопрос</a>
+    <div class="content_demo"><a class="uiButton_demo" href="/text/poll">Перейти к опросу</a></div>
+  </div>
+</div></div></main>`;
+
+test('E1 fills only the orphaned pair when another filter removes the slots',async()=>{
+  await fixture('e1.ru',e1Rows,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    const rows=p.locator('main .gridContainer > div');
+    const widths=()=>rows.evaluateAll(ns=>ns.map(n=>n.offsetWidth));
+    assert.deepEqual(await widths(),[312,636,636,312,474,474,474,474,312,312,312]);
+    const left=await rows.nth(4).boundingBox(),right=await rows.nth(5).boundingBox();
+    assert.equal(left.y,right.y);
+    assert.equal(right.x-left.x-left.width,12);
+    for(const link of await rows.locator('a').all()) await link.click({trial:true,timeout:2000});
+    // A third story arriving late must restore thirds. A regular full row
+    // following a one-third / two-thirds row must never be split either.
+    await rows.nth(5).evaluate(n=>n.after(n.cloneNode(true)));
+    assert.deepEqual((await widths()).slice(4,7),[312,312,312]);
+    await rows.nth(2).evaluate(n=>n.remove());
+    await rows.nth(2).evaluate(n=>n.remove());
+    assert.deepEqual((await widths()).slice(2,5),[312,312,312]);
+  },{width:1120,height:810});
+});
+
+test('E1 poll headline fills the gap without moving the title or covering the action',async()=>{
+  await fixture('e1.ru',e1Poll,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    const poll=p.locator('.poll');
+    for(const width of [450,288]){
+      await poll.evaluate((el,w)=>{
+        el.style.width=w+'px';
+        el.querySelector('.title_demo').innerHTML=w===288?'Вторая<br>строка':'Вопрос';
+      },width);
+      const measure=await poll.evaluate(el=>{
+        const title=el.querySelector('.title_demo'),action=el.querySelector('.uiButton_demo');
+        const box=node=>{const {x,y,width,height}=node.getBoundingClientRect();return [x,y,width,height]};
+        const range=document.createRange();
+        range.selectNodeContents(title);
+        const text=box(range),button=box(action),card=box(el);
+        const point=(x,y)=>document.elementFromPoint(x,y)?.closest('a');
+        const gap=[1,8,16].every(d=>[1,card[2]/2,card[2]-1].every(x=>point(card[0]+x,button[1]-d)===title));
+        const center=point(card[0]+card[2]/2,card[1]+card[3]/2)===title;
+        const buttonTop=point(button[0]+button[2]/2,button[1]+1)===action;
+        // Unmatch only the filter. The fixture positions the card via .poll.
+        el.classList.remove('gridOneThirdLaptop');
+        const unchanged=JSON.stringify([text,button])===JSON.stringify([box(range),box(action)]);
+        el.classList.add('gridOneThirdLaptop');
+        return {gap,center,buttonTop,unchanged};
+      });
+      assert.deepEqual(measure,{gap:true,center:true,buttonTop:true,unchanged:true});
+    }
+    await p.locator('.uiButton_demo').click({trial:true,timeout:2000});
+    await p.locator('.content_demo').evaluate(el=>el.innerHTML='<a href="/author">Автор</a>');
+    assert.equal(await p.locator('.title_demo').evaluate(el=>getComputedStyle(el).paddingBottom),'0px');
+    await p.getByText('Автор',{exact:true}).click({trial:true,timeout:2000});
+  });
 });
 
 test('E1 suppresses the ad before its timer ends, restores scrolling and respects real modals',async()=>{
@@ -812,6 +951,85 @@ test('E1 suppresses the ad before its timer ends, restores scrolling and respect
     assert.equal(await page.locator('body > .csr-uniq-demo').isVisible(),true);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.body).overflowY),'hidden');
   } finally {await page.close()}
+});
+
+test('Gazeta allows the intermediate GET only in transit, never as the article destination',()=>{
+  const site=sites.find(s=>s.domain==='gazeta.ru');
+  const transit='https://id.sber.ru/';
+  assert.ok(allowedNavigation(site,transit,'GET'));
+  assert.ok(!validDestination(site,transit));
+  assert.ok(!allowedNavigation(site,transit,'POST'));
+  assert.ok(!allowedNavigation({domain:'example.org'},transit,'GET'));
+  for (const url of ['http://id.sber.ru/','https://id.sber.ru.example.org/','https://id.sber.ru:8443/'])
+    assert.ok(!allowedNavigation(site,url,'GET'));
+});
+
+test('Gazeta hides the empty slot and late RTB banner while keeping the sidebar links',async()=>{
+  const url='https://www.gazeta.ru/society/2025/01/10/long-12345678.shtml';
+  await fixture('gazeta.ru',`
+    <style>.row{display:grid;grid-template-columns:1fr 300px;gap:16px}
+      article{min-height:620px}#adfox_btf_mid{min-height:250px}</style>
+    <a class="b_ear m_cmn" href="${url}?ref=demo">Читать статью</a>
+    <section class="_s_added_article"><div class="row">
+      <article class="b_article"><div class="b_article-text"><p>Текст статьи</p></div></article>
+      <aside class="b_aside"><div class="_sticky">
+        <div id="adfox_btf_mid"></div>
+        <div class="b_exchange"><a href="/news/">Ещё новости</a></div>
+      </div></aside>
+    </div></section>`,async(p,r,site)=>{
+    assert.equal(await nextPage(p,site),url);
+    assert.equal(r.status,'ok');
+    assert.deepEqual([r.signalsBefore,r.signalsAfter,r.lostControls],[1,0,0]);
+    assert.deepEqual(Object.values(r.unique),[1]);
+    const slot=p.locator('#adfox_btf_mid');
+    assert.equal(await slot.isVisible(),false);
+    await slot.evaluate(el=>el.innerHTML='<div id="yandex_rtb_demo"><div></div></div>');
+    assert.equal(await slot.isVisible(),false);
+    const aside=await p.locator('aside').boundingBox();
+    assert.equal(aside.width,300);
+    assert.equal(aside.height,620);
+    assert.equal((await p.locator('.b_exchange').boundingBox()).y,aside.y);
+    await p.getByRole('link',{name:'Ещё новости'}).click({trial:true});
+    assert.equal(await scrollWithRules(p,[],800,0,true),'moved');
+    assert.equal(await scrollWithRules(p,[],-800,0,true),'moved');
+  });
+});
+
+test('Gazeta removes only reserved height around the home link and still flags a stuck gap',async()=>{
+  await fixture('gazeta.ru',`
+    <style>#adfox_btf_mid{min-height:250px}#adfox_btf_mid a{display:block;height:19px}</style>
+    <a class="b_ear" href="/news/123.shtml">Главная новость</a>
+    <section class="_s_added_article"><aside class="b_aside"><div class="_sticky">
+      <div id="adfox_btf_mid"><a href="/">Наши материалы</a></div>
+    </div></aside></section>`,async(p,r,site)=>{
+    assert.equal(r.status,'ok');
+    assert.deepEqual([r.signalsBefore,r.signalsAfter,r.lostControls],[1,0,0]);
+    assert.deepEqual(Object.values(r.styleEffects),[1]);
+    const slot=p.locator('#adfox_btf_mid');
+    assert.equal((await slot.boundingBox()).height,19);
+    await p.getByRole('link',{name:'Наши материалы'}).click({trial:true});
+    await slot.evaluate(el=>el.style.height='250px');
+    assert.equal((await compare(p,site,[])).status,'review');
+    await slot.evaluate(el=>{el.style.height='';el.firstElementChild.href='/news/'});
+    assert.equal((await slot.boundingBox()).height,250);
+  });
+});
+
+test('Gazeta preserves mixed content, editorial links and slots outside the appended article',async()=>{
+  await fixture('gazeta.ru',`
+    <a class="b_ear" href="/news/123.shtml">Главная новость</a>
+    <aside class="b_aside"><div class="_sticky"><div id="adfox_btf_mid" style="min-height:250px">
+      <div id="yandex_rtb_demo"></div></div></div></aside>`,async(p)=>{
+    const slot=p.locator('#adfox_btf_mid');
+    assert.equal(await slot.isVisible(),true);
+    await slot.evaluate(el=>{
+      el.insertAdjacentHTML('beforeend','<article>Партнёрский материал</article>');
+      el.closest('aside').parentElement.classList.add('_s_added_article');
+    });
+    assert.equal(await p.locator('article').isVisible(),true);
+    await slot.evaluate(el=>el.innerHTML='<div id="yandex_rtb_demo"><a href="/news/">Новости</a></div>');
+    await p.getByRole('link',{name:'Новости',exact:true}).click({trial:true});
+  });
 });
 
 test('Kommersant hides only a standalone marked picture above the article',async()=>{
@@ -923,6 +1141,99 @@ test('Sports.ru keeps match scores, editorial cards, comments and mixed slots',a
       assert.equal(r.lostControls,0);
     });
 });
+const vkGap='<div class="gap"></div>';
+const vkSlide='<a href="/app42"><img alt="Игра"><span class="GamesHeroBanner__contentContainer--demo">Баннер</span></a>';
+const vkFeatured='<div><div id="apps_featured_banner">'+vkSlide+'</div></div>';
+
+test('VK keeps the ad dashboard, posts, clips and menu neighbours',async()=>{
+  const browserLink='<a href="//yandex.ru/project/browser/example"><img alt="Браузер"></a>';
+  await fixture('vk.ru',`<nav><ul>
+    <li id="l_ads"><a href="//ads.vk.ru/">Реклама</a></li>
+    <li id="l_invite_menu_promo">${browserLink}</li>
+    <li><a href="/feed">Лента</a></li></ul></nav>
+    <div id="spa_layout_content"><article data-post-id="demo">
+      <a href="/wall">Партнёрский материал</a>${browserLink}${vkSlide}
+      <video controls></video></article></div>`,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.equal(r.signalsBefore,1);
+    assert.equal(r.signalsAfter,0);
+    assert.equal(await p.locator('#l_invite_menu_promo').isVisible(),false);
+    assert.equal(await p.locator('article a:visible').count(),3);
+    assert.equal(await p.locator('video').isVisible(),true);
+    await p.locator('#l_ads a').click({trial:true});
+    await p.locator('#l_invite_menu_promo').evaluate(n=>n.insertAdjacentHTML('beforeend','<button>Настройки</button>'));
+    assert.equal(await p.getByRole('button',{name:'Настройки'}).isVisible(),true);
+  });
+});
+
+test('VK Services removes only the carousel in both catalog layouts',async()=>{
+  for(const modern of [true,false]){
+    const title='<a href="/services">Каталог</a>';
+    const top=modern ? title+vkGap+'<section>'+vkFeatured+'</section>'+vkGap :
+      '<section>'+title+'<div><div id="apps_featured_banner"><div id="apps_featured_slider">'+vkSlide+'</div></div></div></section>'+vkGap;
+    await fixture('vk.ru',`<style>.gap{height:16px}</style>
+      <div id="spa_layout_content"><div ${modern?'id="mini-apps-catalog"':''}>
+        ${top}<section><a href="/app7">Сервис</a></section>
+      </div></div>`,async(p,r)=>{
+      assert.equal(r.status,'ok');
+      assert.equal(r.signalsAfter,0);
+      assert.equal(await p.locator('#apps_featured_banner').isVisible(),false);
+      assert.equal(await p.locator('.gap:visible').count(),1);
+      assert.equal(await p.locator('#spa_layout_content a:visible').count(),2);
+      await p.locator('#apps_featured_banner').evaluate(n=>n.insertAdjacentHTML('beforeend','<input type="search">'));
+      assert.equal(await p.locator('#apps_featured_banner input').isVisible(),true);
+      assert.equal(await p.locator('.gap:visible').count(),modern?2:1);
+    });
+  }
+});
+
+for(const width of [1500,1120]) test('VK Games preserves the installed column, rows and scrolling at '+width,async()=>{
+  const banner='<a href="/game"><section class="PromoBannerSection__banner--demo"><button class="vkuiButton__appearanceOverlay">Играть</button></section></a>';
+  const featured='<section class="FeaturedGameSection__container--demo"><div><a class="vkuiButton__host" href="/game">Играть</a></div></section>';
+  const cards='<section class="games"><a href="/app1">Игра</a></section>';
+  const catalog='<div class="GamesWindowVirtualizer__container--demo">'+cards.repeat(12)+'</div>';
+  const row='<div class="row"><div class="CatalogPage__installed--demo"><div><div class="tiles">'+
+    '<a href="/app1">Запустить</a>'.repeat(4)+'</div></div></div><div class="slider">'+vkSlide+'</div></div>';
+  await fixture('vk.ru',`<style>
+    .row,.tiles{display:flex}.row{width:912px;gap:16px;align-items:start}
+    .CatalogPage__installed--demo{display:flex;flex-direction:column;flex:auto;min-width:0}
+    .CatalogPage__installed--demo>div{flex:1 1 0px;min-height:100%;padding:8px}
+    .tiles{height:100%;gap:8px}.tiles a{height:92px;flex:1}
+    .slider{flex:none;width:550px;height:309px}.games{height:192px}.gap{height:16px}
+    section,.row{position:relative;background:white}
+  </style><div id="spa_layout_content"><div id="catalog">${[row,banner,cards,featured,catalog,banner].join(vkGap)}</div>
+    <aside>${banner}</aside></div>`,async(p,r,site)=>{
+    const active=rulesForHost(rules,site.domain);
+    assert.equal(r.lostControls,0);
+    assert.equal(r.covered,0);
+    assert.equal(r.overflow,0);
+    assert.equal(r.styleEffects[active.find(x=>x.style).id],1);
+    assert.deepEqual(Object.values(r.unique).filter(Boolean).sort(),[1,1,2,2]);
+    assert.equal(await p.locator('#catalog .gap:visible').count(),3);
+    assert.equal(await p.locator('aside button').isVisible(),true);
+    assert.equal(await p.locator('.tiles').evaluate(el=>el.offsetWidth),896);
+    for(const link of await p.locator('.tiles a').all()) await link.click({trial:true,timeout:2000});
+    const games=p.locator('.games a:visible');
+    assert.equal(await games.count(),13);
+    await games.last().scrollIntoViewIfNeeded();
+    assert.ok(await p.evaluate(()=>scrollY>0));
+    await p.evaluate(()=>scrollTo(0,0));
+    assert.equal(await p.evaluate(()=>scrollY),0);
+    await p.locator('.slider').evaluate(n=>n.insertAdjacentHTML('beforeend','<article data-post-id="test">Публикация</article>'));
+    assert.equal(await p.locator('.slider article').isVisible(),true);
+    assert.equal(await p.locator('.tiles').evaluate(el=>getComputedStyle(el.parentElement).flexBasis),'0px');
+    await p.locator('[class*="GamesWindowVirtualizer"]').evaluate(n=>n.remove());
+    assert.equal(await p.locator('#catalog button:visible').count(),0);
+  },{width,height:width===1500?1000:810});
+});
+
+test('VK layout correction is restricted to the installed games next to the banner',()=>{
+  const raw=readFileSync('filter.txt','utf8');
+  const line=raw.split(/\r?\n/).find(x=>x.startsWith('vk.ru#$#'));
+  for(const unsafe of [line.replace('vk.ru','ok.ru'),line.replace('auto','0px'),line.replace('div:only-child','div')])
+    assert.throws(()=>load(raw.replace(line,unsafe)),/Review new CSS declarations/);
+});
+
 test('Mail hides loaded banners and keeps search, news and mixed widgets',async()=>{
   const ad='<div class="mailru-visibility-check"><span>Реклама</span></div>';
   const side='<div class="tgbv-wrapper__trap">'+ad+'</div>';
@@ -940,6 +1251,74 @@ test('Mail hides loaded banners and keeps search, news and mixed widgets',async(
       assert.equal(r.lostControls,0);
     });
 });
+test('Mail app hides the extra space badge without hiding the service or its neighbours',async()=>{
+  const badge='<img class="item-promo" width="26" height="12" alt="+ГБ">';
+  await fixture('app.mail.ru',`
+    <nav><a class="sidebar-nav-item" href="/mailspace/"><span class="sidebar-nav-item-content">Mail Space</span>${badge}</a>
+    <a class="sidebar-nav-item" href="/mail/">Почта <span>3</span>${badge}</a></nav>
+    <a href="/mailspace/">Ссылка вне панели${badge}</a><iframe title="Почта"></iframe>`,async(p,r,site)=>{
+    assert.ok(site.manual && !site.pages);
+    const link=p.getByRole('link',{name:'Mail Space',exact:true});
+    assert.equal(r.lostControls,0);
+    assert.equal(r.signalsAfter,0);
+    assert.equal(await p.locator('img.item-promo:visible').count(),2);
+    assert.equal(await p.locator('iframe').isVisible(),true);
+    await link.click({trial:true,timeout:2000});
+    await link.evaluate((el,html)=>el.insertAdjacentHTML('beforeend',html),badge);
+    assert.equal(await link.locator('img:visible').count(),0);
+    assert.equal(await p.getByText('3',{exact:true}).isVisible(),true);
+    const rule=rules.find(x=>x.domains.includes(site.domain));
+    assert.equal(r.unique[rule.id],1);
+  });
+});
+
+for (const viewport of [{width:1500,height:1000},{width:1120,height:810}])
+test('Mail inbox keeps folders and scrolling when the cloud offer loads at '+viewport.width,async()=>{
+  const short=viewport.width===1120;
+  const href='https://r.mail.ru/example';
+  const offer=short ? `<a href="${href}"><div class="themes-widget-cloudy__button">+ГБ</div></a>` :
+    `<div class="themes-widget-cloudy__container">Место в Облаке <a class="themes-widget-cloudy__button" href="${href}">Получить</a></div>`;
+  const widget=content=>`<div class="themes-widget"><span class="themes-widget__content"><div class="themes-widget-cloudy">${content}</div></span></div>`;
+  await fixture('e.mail.ru',`
+    <style>
+      .inbox{display:flex;height:410px}.sidebar_widget{display:flex;flex-direction:column;width:220px}
+      .nav-folders{flex:1}.themes-widget-cloudy{height:${short?56:114}px}
+      .dataset__items{flex:1;overflow:auto}.llc{display:block;height:48px}
+    </style>
+    <input class="search-panel" type="search"><div class="inbox">
+      <aside class="sidebar_widget"><button class="compose-button">Написать</button>
+        <nav class="nav-folders"><a href="/folder">Папка</a></nav>
+        <a class="widget__link" href="/contacts">Контакты</a><button class="settings">Настройки</button>
+        <div id="offer">${widget(offer)}</div>
+      </aside>
+      <div class="dataset__items">${'<a class="llc" href="/example">Место в Облаке бесплатно</a>'.repeat(70)}</div>
+    </div>
+    <div class="sidebar_widget" id="quota">${widget('<a href="/storage">Занято 1 ГБ</a>')}</div>
+    <div id="outside">${widget(offer)}</div>`,async(p,r,site)=>{
+    assert.ok(site.manual && !site.pages);
+    assert.equal(r.lostControls,0);
+    assert.equal(r.signalsAfter,0);
+    assert.equal(r.unique[rules.find(x=>x.domains.includes(site.domain)).id],1);
+    const slot=p.locator('#offer'), list=p.locator('.dataset__items');
+    assert.equal(await slot.evaluate(el=>el.offsetHeight),0);
+    assert.equal(await p.locator('#outside .themes-widget, #quota .themes-widget').filter({visible:true}).count(),2);
+    assert.equal(await list.locator('a.llc:visible').count(),70);
+    const top=()=>p.locator('.settings').evaluate(el=>el.getBoundingClientRect().top);
+    const initial=await top();
+    await list.evaluate(el=>el.scrollTop=el.scrollHeight);
+    assert.ok(await list.evaluate(el=>el.scrollTop>0 && el.lastElementChild.getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom));
+    await slot.evaluate((el,html)=>el.innerHTML=html,widget(offer));
+    assert.equal(await top(),initial);
+    assert.equal(await slot.evaluate(el=>el.offsetHeight),0);
+    await list.evaluate(el=>el.scrollTop=0);
+    assert.equal(await list.evaluate(el=>el.scrollTop),0);
+    for (const selector of ['.compose-button','.settings','.nav-folders a','.search-panel','a.llc:first-child'])
+      await p.locator(selector).click({trial:true,timeout:2000});
+    await slot.locator('.themes-widget-cloudy').evaluate(el=>el.insertAdjacentHTML('beforeend','<a href="/storage">Управление квотой</a>'));
+    assert.equal(await slot.getByRole('link',{name:'Управление квотой'}).isVisible(),true);
+  },viewport);
+});
+
 test('Pikabu collapses branding without hiding the navigation, story or comments',async()=>{
   const bg='<div id="adfox_top"><div class="adfox-banner-background" style="height:200px">Баннер</div></div>';
   await fixture('pikabu.ru',`
@@ -1289,6 +1668,33 @@ for (const [domain,slot,close] of [
       assert.equal(r.lostControls,0);
       assert.equal(Object.values(r.unique).filter(n=>n===1).length,1);
     });
+});
+test('DTF keeps the sidebar slot mounted while the banner loads and rotates',async()=>{
+  const ad='<div class="rotator rotator--limitless"><button class="banner-close">Закрыть</button></div>';
+  await fixture('dtf.ru',`
+    <div class="sticky-stack-sidebar-section">
+      <div class="widget-item">Тренды</div>
+      <div id="slot">${ad}</div>
+      <div class="widget-item"><a href="/comments">Комментарии</a></div>
+    </div>`,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.deepEqual([r.signalsBefore,r.signalsAfter,r.lostControls],[1,0,0]);
+    const slot=p.locator('#slot');
+    const state=()=>slot.evaluate(el=>[
+      getComputedStyle(el).display,el.offsetHeight,getComputedStyle(el.firstElementChild).display,
+      el.nextElementSibling.offsetTop-el.previousElementSibling.offsetTop-el.previousElementSibling.offsetHeight
+    ]);
+    assert.deepEqual(await state(),['block',0,'none',0]);
+    await slot.locator('.rotator').evaluate(el=>el.insertAdjacentHTML('beforeend',
+      '<a href="https://booster.osnova.io/a/demo">Промо</a>'));
+    assert.deepEqual(await state(),['block',0,'none',0]);
+    await slot.evaluate(el=>el.innerHTML='<div><button class="banner-close">Закрыть</button>'+
+      '<a href="https://yandex.ru/adfox/demo">Баннер</a></div>');
+    assert.deepEqual(await state(),['block',0,'none',0]);
+    await p.getByRole('link',{name:'Комментарии'}).click({trial:true});
+    await slot.evaluate(el=>el.firstElementChild.insertAdjacentHTML('beforeend','<a href="/news">Новость</a>'));
+    await p.getByRole('link',{name:'Новость'}).click({trial:true});
+  });
 });
 test('DTF sidebar rotations retain ordinary links and ads without a close button are left alone',async()=>{
   const close='<button class="banner-close">Закрыть</button>';
@@ -1976,6 +2382,67 @@ for (const [domain,[ads,good]] of Object.entries(panels)) test(domain+' filters 
   });
 });
 
+test('hh.ru rechecks titles and responses under navigation, filters and cookie notice',async()=>{
+  await fixture('hh.ru',`
+    <style>
+      body{min-height:3000px}
+      .bar{display:none;position:fixed;left:0;right:0;height:73px;z-index:2;background:white}
+      .supernova-navi-container{top:0}.sticky--demo{top:73px}.cookies{bottom:0}
+      .title{position:absolute;left:30px;top:807px;font:16px/32px Arial}
+      .response{position:absolute;left:30px;top:1520px;height:40px}
+    </style>
+    <header class="supernova-navi-container bar"></header>
+    <main class="main-content">
+      <div class="sticky--demo bar"><div data-qa="header-search-filters-container">Фильтры</div></div>
+      <div class="title"><a data-qa="serp-item__title" href="/vacancy/1">Разработчик<br>приложений</a></div>
+      <a class="response" data-qa="vacancy-serp__vacancy_response" href="/apply">Откликнуться</a>
+    </main>
+    <div class="cookies bar" data-qa="cookies-policy-informer">Cookies</div>`,async(p,r,site)=>{
+    const probe=selector=>compare(p,site,[{id:'bar',selector,style:'display:block',css:selector+' {display:block !important}'}]);
+    const title=p.locator('[data-qa="serp-item__title"]');
+    assert.equal(await title.evaluate(el=>[...el.getClientRects()].filter(r=>r.width>1).length),2);
+    for(const selector of ['.supernova-navi-container','.sticky--demo','.cookies','.bar']){
+      await p.evaluate(()=>scrollTo(0,760));
+      assert.equal((await probe(selector)).covered,0,selector);
+      assert.equal(await p.evaluate(()=>scrollY),760);
+    }
+    await p.locator('.sticky--demo').evaluate(el=>el.style.height='100vh');
+    assert.equal((await probe('.sticky--demo')).status,'review');
+    await p.locator('.sticky--demo').evaluate(el=>{el.style.height='73px';el.firstElementChild.remove()});
+    assert.equal((await probe('.sticky--demo')).covered,1);
+    assert.equal(await p.evaluate(()=>scrollY),760);
+  },{width:1120,height:810});
+});
+
+test('hh.ru restores the original scroll offset after removing the test stylesheet',async()=>{
+  await fixture('hh.ru',`
+    <style>html{overflow-anchor:none}</style>
+    <div style="height:1250px"></div>
+    <div class="slot" style="height:600px">Баннер</div>
+    <div style="height:850px"><a data-qa="serp-item__title" href="/vacancy/3">Вакансия</a></div>`,async(p,r,site)=>{
+    await p.evaluate(()=>scrollTo(0,1800));
+    const y=await p.evaluate(()=>scrollY);
+    assert.equal(y,1800);
+    const result=await compare(p,site,[{id:'slot',selector:'.slot',css:'.slot {display:none !important}'}]);
+    assert.equal(result.unique.slot,1);
+    assert.equal(await p.evaluate(()=>scrollY),y);
+  },{width:1120,height:810});
+});
+
+test('hh.ru detects a blocked line even when the title centre falls between lines',async()=>{
+  await fixture('hh.ru',`
+    <div style="position:relative;font:16px/32px Arial">
+      <a href="/vacancy/2" data-qa="serp-item__title">Тестирование<br>приложений</a>
+      <div class="blocker" style="position:absolute;top:38px;left:0;width:250px;height:22px"></div>
+    </div>`,async(p,r,site)=>{
+    await p.locator('.blocker').evaluate(el=>el.style.display='none');
+    const result=await compare(p,site,[{id:'block',selector:'.blocker',style:'display:block',
+      css:'.blocker {display:block !important}'}]);
+    assert.equal(result.covered,1);
+    assert.equal(result.status,'review');
+  });
+});
+
 test('Habr may only reset the top padding with the branding container present',()=>{
   const raw=readFileSync('filter.txt','utf8');
   const line=raw.split(/\r?\n/).find(s=>s.startsWith('habr.com#$#'));
@@ -2197,6 +2664,90 @@ test('Avito business sidebar frees the full row, preserving both category rows a
     assert.equal(await grid.evaluate(g=>getComputedStyle(g).display),'flex');
   });
 });
+test('RBC distinguishes branded product tiles from articles in the video showcase',async()=>{
+  const tile='<a class="video-showcase-card" href="/offer?erid=test"><article class="branding-info-block"><p>Описание</p></article></a>';
+  const group=body=>'<div class="central-publisher-item"><div class="video-showcase">'+body+'</div></div>';
+  const normal=tile.replace('branding-info-block','story');
+  const mixed=tile+tile.replace('?erid=test','');
+  await fixture('rbc.ru','<main>'+group(tile.repeat(5))+group(normal)+group(mixed)+'</main>',async(p,r,s)=>{
+    assert.equal(r.lostControls,0);
+    assert.equal(r.signalsBefore-r.signalsAfter,5);
+    assert.equal(await p.locator('.video-showcase:visible').count(),2);
+    assert.equal(await p.locator('article.story p:visible').count(),1);
+    assert.equal(await p.locator('article.branding-info-block p:visible').count(),2);
+    const selector='main article';
+    const bad=await compare(p,s,[{id:'broad',selector,css:selector+' {display:none!important}'}]);
+    assert.equal(bad.status,'regression');
+    assert.equal(bad.lostControls,4);
+  });
+});
+test('RBC removes the late marketplace slider without losing a news collection or player',async()=>{
+  const action='<a class="card-for-marketplaces-button" href="/offer">Детали</a>';
+  const label='<div class="commercial-slider-descriptor"><p>Реклама. Рекламодатель указан</p></div>';
+  const news='<a class="link-inline-heading" href="/society/story">Подборка</a>';
+  const slider=(body,extra='')=>'<div class="central-publisher-item"><div><div class="commercial-slider">'+body+'</div>'+extra+'</div></div>';
+  const ad=slider(action+label);
+  await fixture('rbc.ru',`<main>
+    ${slider(news)}
+    ${ad}
+    <div class="central-publisher-item video-anons"><div class="js-video-player-ad"><video controls></video></div></div>
+  </main>`,async(p,r)=>{
+    assert.equal(r.status,'ok');
+    assert.equal(r.signalsBefore,1);
+    assert.equal(r.signalsAfter,0);
+    assert.equal(r.lostControls,0);
+    assert.equal(Object.values(r.unique).reduce((a,b)=>a+b),1);
+    await p.locator('main').evaluate((el,html)=>el.insertAdjacentHTML('beforeend',html),ad);
+    assert.equal(await p.locator('.card-for-marketplaces-button:visible').count(),0);
+    await p.locator('main a').first().click({trial:true});
+    assert.equal(await p.locator('video[controls]').isVisible(),true);
+    const gap=await p.locator('.video-anons').evaluate(e=>e.getBoundingClientRect().top-e.parentElement.firstElementChild.getBoundingClientRect().bottom);
+    assert.equal(gap,0);
+    assert.equal(await scrollWithRules(p,[],600,0,true),'moved');
+    assert.equal(await scrollWithRules(p,[],-600,0,true),'moved');
+  });
+  await fixture('rbc.ru','<main>'+[
+    slider(action),slider(news+label),slider(action+label+news),
+    slider(action+label,'<article>Партнёрская статья</article>'),
+    slider(action+label+'<iframe title="Эфир"></iframe>'),
+    slider(action+label+'<video controls></video>'),
+  ].join('')+'</main>',async(p,r)=>{
+    assert.equal(await p.locator('.commercial-slider:visible').count(),6);
+    assert.equal(r.lostControls,0);
+  });
+});
+test('RBC sidebar promotions without erid require a dedicated primary action',async()=>{
+  const cta='<a class="ui-button ui-primary" href="/gift">Выбрать подарок</a>';
+  const promo=body=>'<div class="style_promo-aside__demo"><div class="style_promo-header__demo">'+body+'</div></div>';
+  await fixture('rbc.ru',`<aside class="aside">${promo(cta)}
+    ${promo(cta.replace('ui-primary','ui-secondary'))}
+    ${promo(cta+'<a href="/news/item">Новость</a>')}
+    ${promo(cta+'<article>Публикация</article>')}
+    ${promo(cta+'<iframe title="Эфир"></iframe>')}
+    <div class="style_promo-aside__demo">${cta}</div>
+  </aside>`,async(p,r)=>{
+    assert.equal(await p.locator('.ui-primary').first().isVisible(),false);
+    assert.equal(await p.locator('.ui-button:visible').count(),5);
+    assert.equal(r.lostControls,0);
+  });
+});
+test('RBC collapses the loaded inter-article banner and keeps the next story and embedded media',async()=>{
+  const frame='<iframe scrolling="no" marginwidth="0" marginheight="0" frameborder="0"></iframe>';
+  const slot=body=>'<div class="fox-tail with-preloader">'+body+'</div>';
+  await fixture('rbc.ru',`<div class="main"><div class="column-central-plus-side">
+    <div><article><h1>Первая</h1><p>Текст</p>${slot(frame)}</article>${slot('<div>'+frame+'</div>')}</div>
+    <div><article><h1>Вторая</h1><p>Продолжение</p></article>
+      ${slot(frame.replace('<iframe','<iframe src="about:blank"'))}
+      ${slot(frame+'<a href="/news/item">Материал</a>')}
+      ${slot(frame+'<video controls></video>')}
+    </div>
+  </div></div>`,async(p,r)=>{
+    assert.equal(await p.locator('iframe:visible').count(),4);
+    assert.equal(await p.locator('article h1:visible, article p:visible, article iframe:visible, video:visible').count(),6);
+    assert.equal(r.lostControls,0);
+    assert.equal(r.signalsBefore-r.signalsAfter,1);
+  });
+});
 test('RBC article sidebar hides individual ads but keeps mixed blocks and editorial frames',async()=>{
   const frame='<iframe scrolling="no" marginwidth="0" marginheight="0" frameborder="0"></iframe>';
   const link='<a class="banners__tgb__link" href="/offer?a=1&amp;erid=sample">Промо</a>';
@@ -2213,7 +2764,8 @@ test('RBC article sidebar hides individual ads but keeps mixed blocks and editor
     assert.equal(await p.locator('.fox-tail:visible iframe[src], .fox-tail:visible video, a[href="/news/item"]:visible').count(),3);
     assert.equal(await p.locator('article p:visible').count(),1);
     assert.equal(r.lostControls,0);
-    assert.equal(Object.values(r.unique).at(-1),2);
+    const rule=rulesForHost(rules,'rbc.ru').find(r=>r.selector.includes('.sticky-element'));
+    assert.equal(r.unique[rule.id],2);
   });
 });
 test('RBC hides the timed fullscreen ad, leaving player frames and dialogs accessible',async()=>{
@@ -2230,7 +2782,7 @@ test('RBC hides the timed fullscreen ad, leaving player frames and dialogs acces
       assert.equal(await p.locator('.contain:visible').count(),5);
       assert.equal(await p.locator('.contain iframe:visible').count(),5);
       assert.equal(await p.locator('[role="dialog"]').isVisible(),true);
-      assert.deepEqual(Object.values(r.unique),[0,0,0,0,0,1,0]);
+      assert.deepEqual(Object.values(r.unique),[0,0,0,0,0,1,0,0]);
       assert.equal(r.lostControls,0);
     });
 });
@@ -2266,7 +2818,7 @@ test('RBC hides a standalone marked promo card and keeps news and mixed placemen
     assert.equal(await p.locator('main a:visible').count(),8);
     assert.equal(await p.locator('main video:visible, main article:visible').count(),2);
     assert.equal(r.lostControls,0);
-    assert.deepEqual(Object.values(r.unique),[0,0,0,0,1,0,0]);
+    assert.deepEqual(Object.values(r.unique),[0,0,0,0,1,0,0,0]);
   });
 });
 test('RBC removes labelled placements and late commercial sliders, keeping the player and news',async()=>{
@@ -2287,7 +2839,7 @@ test('RBC removes labelled placements and late commercial sliders, keeping the p
   await fixture('rbc.ru',html,async(p,r)=>{
     assert.equal(r.status,'ok');
     assert.equal(r.lostControls,0);
-    assert.deepEqual(Object.values(r.unique).sort(),[0,0,0,1,2,2,3]);
+    assert.deepEqual(Object.values(r.unique).sort(),[0,0,0,0,1,2,2,3]);
     assert.equal(await p.locator('.keep:visible').count(),4);
     assert.equal(await p.locator('iframe').isVisible(),true);
     await p.locator('main').evaluate((main,markup)=>main.insertAdjacentHTML('beforeend',markup),'<div class="central-publisher-item">'+slider+'</div>');
@@ -2466,17 +3018,26 @@ test('Unexpected page widening, covered controls and loss of interaction prevent
   });
 });
 
-test('Only the agreed Music scriptlet and explicit existing domains are allowed',()=>{
+test('Only the two agreed Music close buttons and time limits are allowed',()=>{
   const raw=readFileSync('filter.txt','utf8');
-  const [action]=rules.filter(r=>r.scriptlet);
-  assert.equal(rules.filter(r=>r.scriptlet).length,1);
-  assert.deepEqual(action.domains,['music.yandex.ru']);
-  assert.equal(action.css,undefined);
+  const actions=rules.filter(r=>r.scriptlet);
+  assert.deepEqual(actions.map(r=>r.scriptlet.args.slice(1)),[
+    ['clickType:native','','','60'],['clickType:native','','','10'],
+  ]);
+  for (const action of actions) {
+    assert.deepEqual(action.domains,['music.yandex.ru']);
+    assert.equal(action.css,undefined);
+    assert.equal(action.scriptlet.args[0],action.selector);
+    const source=raw.split(/\r?\n/)[action.line-1];
+    for (const unsafe of [
+      source.replace('music.yandex.ru','yandex.ru'),source.replace('Закрыть','Купить'),
+      source.replace('trusted-click-element','trusted-set-cookie'),source.replace(action.selector,'button'),
+      source.replace(action.scriptlet.args.at(-1),'90'),source.replace('music.yandex.ru','music.yandex.ru,mail.yandex.ru'),
+    ]) assert.throws(()=>load(raw.replace(source,unsafe)));
+  }
+  const [action]=actions;
   const line=raw.split(/\r?\n/)[action.line-1];
   for (const unsafe of [
-    line.replace('music.yandex.ru','yandex.ru'), line.replace('Закрыть','Купить'),
-    line.replace('trusted-click-element','trusted-set-cookie'), line.replace(action.selector,'button'),
-    line.replace('60','90'), line.replace('music.yandex.ru','music.yandex.ru,mail.yandex.ru'),
     'mail.yandex.ru,~disk.yandex.ru##.ad','mail.yandex.ru,unknown.test##.ad',
     'mail.yandex.ru,mail.yandex.ru##.ad','!#include extra.txt','! Redirect: https://example.org/filter.txt'
   ]) assert.throws(()=>load(raw.replace(line,unsafe)));
@@ -2486,6 +3047,28 @@ test('Only the agreed Music scriptlet and explicit existing domains are allowed'
     {site:'mail.yandex.ru',status:'manual'}, {site:'music.yandex.ru',hits:{[action.id]:0}},
     {site:'yandex.ru',hits:{}}
   ],rules,'today'),{});
+});
+
+test('Music: a short page needs usable search and player controls even when the Plus copy disappears',async()=>{
+  const p=await browser.newPage({viewport:{width:1120,height:810}});
+  try {
+    const site=sites.find(s=>s.domain==='music.yandex.ru');
+    const active=rulesForHost(rules,site.domain);
+    const ui='<a href="/search">Поиск</a><main><section class="VibePlayerBar_root__test"><button aria-label="Воспроизведение">Играть</button></section></main>';
+    const plus='<div class="VibePageFreemiumBlock_root__test">'+'Подписка '.repeat(15)+'</div>';
+    await p.setContent(ui+plus);
+    const r=await compare(p,site,active);
+    assert.equal(r.status,'ok');
+    assert.equal(r.blockedAfter,false);
+    assert.equal(r.lostControls,0);
+    const selector='main button';
+    assert.equal((await compare(p,site,[...active,{id:'bad',selector,css:selector+' {display:none!important}'}])).status,'regression');
+    for (const html of [ui.replace('<button ','<button disabled '),ui.replace('<main>','<main inert>'),
+      ui.replace('<a ','<a aria-hidden="true" '),ui.replace('/search','/other'),ui+'Проверка браузера']) {
+      await p.setContent(html);
+      assert.equal((await compare(p,site,active)).status,'unavailable');
+    }
+  } finally { await p.close() }
 });
 
 test('Music: real AdGuard scriptlet dismisses a late ad once and restores focus, CSS preserves playback',async()=>{
@@ -2533,6 +3116,61 @@ test('Music: real AdGuard scriptlet dismisses a late ad once and restores focus,
     assert.equal(again.status,'review');
     assert.equal(again.hits[rule.id],1);
     assert.equal(await p.locator('body').getAttribute('data-clicks'),'×');
+  });
+});
+
+const musicOffer=`<div data-floating-ui-portal><div role="dialog" aria-modal="true" class="PaywallModal_root__demo">
+  <div class="PaywallModal_content__demo">
+    <header class="PaywallModal_header__demo"><button type="button" class="PaywallModal_closeButton__demo" aria-label="Закрыть">×</button></header>
+    <div class="PaywallRU_root__demo"><ul class="TopSectionRU_services__demo"><li>Сервисы</li></ul><button>Подключить</button></div>
+  </div></div></div>`;
+const musicAction=rules.find(r=>r.scriptlet && r.selector.includes('PaywallModal_closeButton'));
+test('Music: close only the introductory Plus offer, leave forms and later offers alone',async()=>{
+  const other=[
+    musicOffer.replace('TopSectionRU_services','Account'),
+    musicOffer.replace('<ul','<form></form><ul'),musicOffer.replace('<ul','<input><ul'),
+    musicOffer.replace('Закрыть','Купить'),musicOffer.replace('type="button"','type="submit"'),
+    musicOffer.replace('type="button"','type="button" form="billing"'),
+    musicOffer.replace('PaywallModal_root','CommunicationModal_root'),
+    musicOffer.replace('aria-modal="true"','aria-modal="false"'),
+  ].join('');
+  await fixture('music.yandex.ru','<main><a href="/search">Поиск</a><button aria-label="Воспроизведение">Играть</button></main>'+other,async(p,r,site)=>{
+    assert.equal(r.hits[musicAction.id],0);
+    await p.evaluate(()=>{
+      document.body.dataset.clicks='';
+      document.addEventListener('click',e=>{
+        document.body.dataset.clicks+=e.target.textContent;
+        if (!e.target.matches('#intro button[aria-label="Закрыть"]')) return;
+        document.querySelector('#intro').remove();
+        document.querySelector('main').removeAttribute('aria-hidden');
+        document.querySelector('main button').focus();
+      });
+    });
+    await p.addScriptTag({content:scriptlets.invoke(musicAction.scriptlet)});
+    await p.evaluate(html=>{
+      document.querySelector('main').setAttribute('aria-hidden','true');
+      document.body.insertAdjacentHTML('beforeend','<div id="intro">'+html+'</div>');
+    },musicOffer);
+    await p.locator('#intro').waitFor({state:'detached',timeout:2200});
+    assert.equal(await p.locator('main button:focus').count(),1);
+    assert.equal(await p.locator('main').getAttribute('aria-hidden'),null);
+    await p.evaluate(html=>document.body.insertAdjacentHTML('beforeend',html),musicOffer);
+    const repeated=await compare(p,site,[musicAction]);
+    assert.equal(repeated.status,'review');
+    assert.equal(repeated.hits[musicAction.id],1);
+    assert.equal(await p.locator('body').getAttribute('data-clicks'),'×');
+  });
+});
+test('Music: an offer that first appears after the ten-second window receives no click',async()=>{
+  await fixture('music.yandex.ru','<a href="/search">Поиск</a>',async p=>{
+    await p.clock.install();
+    await p.evaluate(()=>document.addEventListener('click',()=>document.body.dataset.clicked='yes'));
+    await p.addScriptTag({content:scriptlets.invoke(musicAction.scriptlet)});
+    await p.clock.runFor(10100);
+    await p.evaluate(html=>document.body.insertAdjacentHTML('beforeend',html),musicOffer);
+    await p.clock.runFor(500);
+    assert.equal(await p.locator(musicAction.selector).count(),1);
+    assert.equal(await p.locator('body').getAttribute('data-clicked'),null);
   });
 });
 

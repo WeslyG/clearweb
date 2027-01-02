@@ -1,8 +1,8 @@
 ! Title: Clearweb
 ! Description: Точечная очистка сайтов Рунета для AdGuard
 ! Homepage: https://github.com/WeslyG/clearweb
-! Version: 1.2.19.0
-! TimeUpdated: 2027-01-01T01:39:47Z
+! Version: 1.2.20.0
+! TimeUpdated: 2027-01-02T14:40:27Z
 ! Expires: 4 hours
 !
 ! Маркет. Верхняя полоса и её отступ, карусель и рекламные плитки.
@@ -40,8 +40,10 @@ eda.yandex.ru,eda.yandex##[data-footer-slot="appDownload"] > section
 ! Музыка. Плашка Плюса под плеером и баннеры с явной маркировкой.
 music.yandex.ru##[class*="VibePageFreemiumBlock_root__"]
 music.yandex.ru##[role="banner"][aria-label="Реклама"]
-! Только в доверенном фильтре AdGuard нажимает «Закрыть» один раз.
+! Только с доверием. Каждая команда нажимает «Закрыть» один раз за загрузку.
 music.yandex.ru#%#//scriptlet('trusted-click-element', '[data-floating-ui-portal] [role="dialog"][aria-modal="true"][class*="CommunicationModal_root__"]:has([class*="CommunicationModal_disclaimer__"]) button[aria-label="Закрыть"][class*="CommunicationModal_closeButton__"]', 'clickType:native', '', '', '60')
+! Стартовое предложение Плюса без формы. Только первые 10 секунд.
+music.yandex.ru#%#//scriptlet('trusted-click-element', '[data-floating-ui-portal] [role="dialog"][aria-modal="true"][class*="PaywallModal_root__"]:has([class*="PaywallRU_root__"] [class*="TopSectionRU_services__"]):not(:has(form)):not(:has(input)) > [class*="PaywallModal_content__"] > header[class*="PaywallModal_header__"] > button[type="button"][aria-label="Закрыть"][class*="PaywallModal_closeButton__"]:only-child:enabled:not([form]):not([aria-disabled="true"])', 'clickType:native', '', '', '10')
 !
 ! Карты. Платная категория и текст промо внутри выдачи, без удаления мест.
 yandex.ru##a.catalog-grid-view__item[href*="advert_tag_id"]
@@ -109,8 +111,10 @@ e1.ru#$#body[style*="overflow: hidden"]:has([data-page] > [data-creative="fullsc
 e1.ru##body:has([data-creative="flyroll"]) > :is(div#moevideo:empty, div[class^="csr-uniq"]:has(> div[id^="fa"][class^="csr-uniq"]:only-child > div:only-child :is(iframe[marginwidth][marginheight][frameborder]:not([src]), a[data-asset-click])):not(:has(article, nav, form, video[controls], input, [role="dialog"])))
 ! Восстанавливаем ширину новостей и двух соседних карточек после скрытия рекламы.
 e1.ru#$#main .gridContainer > .gridTwoThirdLaptop:has(+ .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child) { grid-column: 1 / -1 !important; }
-e1.ru#$#main .gridContainer > .gridOneThirdLaptop:not(.inline-adv-slot):has(+ .gridOneThirdLaptop + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child, + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child) { grid-column: span 3 !important; }
+e1.ru#$#main .gridContainer > .gridOneThirdLaptop:not(.inline-adv-slot):is(:has(+ .gridOneThirdLaptop + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child, + .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child), .gridTwoThirdLaptop + .gridTwoThirdLaptop + .gridOneThirdLaptop.w-100 + .w-100:has(+ .gridOneThirdLaptop.w-100 + .gridHalfLaptop + .gridHalfLaptop), .gridTwoThirdLaptop + .gridTwoThirdLaptop + .gridOneThirdLaptop.w-100 + .gridOneThirdLaptop.w-100 + .w-100:has(+ .gridHalfLaptop + .gridHalfLaptop)) { grid-column: span 3 !important; }
 e1.ru#$#main .gridContainer > .gridTwoThirdLaptop:has(+ .inline-adv-slot.gridOneThirdLaptop > [data-creative]:only-child) > div > article { max-width: none !important; }
+! В опросе расширяем ссылку до кнопки, сохраняя положение текста и кнопки.
+e1.ru#$#main .gridContainer > .gridOneThirdLaptop > a[class*="mainLink_"][href*="/text/"] + [class*="textBox_"] > a[class*="title_"][href*="/text/"]:first-child:has(+ [class*="content_"]:last-child > a[class*="uiButton_"][href*="/text/"]:only-child) { align-self: stretch !important; padding-bottom: 16px !important; margin-bottom: -16px !important; }
 !
 ! Пикабу. Промокоды, AdFox в шапке и отдельные рекламные места вокруг постов.
 pikabu.ru##:is(.promocodes-menu, :is(.page-topic-links > a.page-topic-links__link_promo, .sidebar-footer .sidebar-block-links__col > a)[href^="https://promokod.pikabu.ru/"])
@@ -126,6 +130,17 @@ pikabu.ru##.stories-feed__container > div[data-v-app]:has(> section:only-child [
 pikabu.ru#$#body > div:has(> [class*="PopoverBase__popover--"]:only-child [class*="Popover__popover--"] a[href$="/go/cookie"]):has(button):not(:has(form, input, [role="dialog"], a[href]:not([href$="/go/cookie"]))) { position: static !important; transform: none !important; width: fit-content !important; margin-inline: auto !important; }
 ! Пока видна подсказка входа, правая колонка прокручивается вместе с лентой.
 pikabu.ru#$#body:has(#ya-one-tap-container.visible > iframe[src^="https://autofill.yandex.ru/suggest"]) .sidebar.sidebar_right[style*="sticky"]:has(> .sidebar__inner > .sidebar-footer) { top: auto !important; }
+!
+! ВК. Реклама браузера в меню и верхняя карусель Сервисов в двух вариантах каталога.
+vk.ru##nav #l_invite_menu_promo:has(> a:only-child[href*="//yandex.ru/project/browser/"] img):not(:has(button, input))
+vk.ru###spa_layout_content :is(#mini-apps-catalog > section:has(> div:only-child > #apps_featured_banner:only-child a[href^="/app"] [class*="GamesHeroBanner__contentContainer--"]), section > div:not(:only-child):has(> #apps_featured_banner:only-child > #apps_featured_slider)):not(:has(input, form, nav, article, [data-post-id]))
+! Игры. Без слайдера высоту соседней колонки должны задавать сами игры.
+vk.ru###spa_layout_content [class*="CatalogPage__installed--"]:first-child + div:last-child:has(a[href^="/"] [class*="GamesHeroBanner__contentContainer--"]):not(:has(nav, form, input, article, [data-post-id], a:not([href^="/"])))
+vk.ru#$##spa_layout_content [class*="CatalogPage__installed--"]:first-child:has(+ div:last-child a[href^="/"] [class*="GamesHeroBanner__contentContainer--"]):not(:has(+ div:last-child :is(nav, form, input, article, [data-post-id], a:not([href^="/"])))) > div:only-child { flex-basis: auto !important; }
+vk.ru###spa_layout_content div:has(> div > [class*="CatalogPage__installed--"]) > a:has(> section[class*="PromoBannerSection__banner--"]:only-child button.vkuiButton__appearanceOverlay):not(:has(form, input, nav, article, [data-post-id]))
+vk.ru###spa_layout_content div:has(> div > [class*="CatalogPage__installed--"]) > section[class*="FeaturedGameSection__container--"]:has(> :only-child a.vkuiButton__host[href^="/"]):not(:has(form, input, nav, article, [data-post-id]))
+! Между соседними подборками оставляем один из двух пустых разделителей.
+vk.ru###spa_layout_content :is(#mini-apps-catalog, div:has(> div > [class*="CatalogPage__installed--"])) > div:empty + :is(section[class*="FeaturedGameSection__container--"], :has(> div:only-child > #apps_featured_banner:only-child, > section[class*="PromoBannerSection__banner--"]:only-child button.vkuiButton__appearanceOverlay)):not(:has(form, input, nav, article, [data-post-id])) + div:empty
 !
 ! Ozon. Сезонная витрина, акция банка в меню и таймер распродажи с пустым отступом.
 ozon.ru##[data-widget="seasonWidget"]
@@ -144,11 +159,20 @@ ya.ru##body:has(> main.body__wrapper) .Distribution > .DistributionPopup[role="r
 mail.ru##.widget__container:has(> :only-child > .tgbv-wrapper__trap .mailru-visibility-check):not(:has(input, form, nav, article))
 mail.ru##.tgb-wrapper__trap:has(.tgb-wrapper__container .mailru-visibility-check):not(:has(input, form, nav, article))
 !
+! Почта Mail. В панели сервисов скрываем только значок +ГБ, в почтовом фрейме — предложение места под папками.
+app.mail.ru##a.sidebar-nav-item[href="/mailspace/"] > img.item-promo
+e.mail.ru##.sidebar_widget .themes-widget:has(> .themes-widget__content:only-child > .themes-widget-cloudy:only-child a[href^="https://r.mail.ru/"]):not(:has(nav, form, input, button, .llc, a:not([href^="https://r.mail.ru/"])))
+!
 ! vc.ru и DTF. Верхний AdFox. Публикации в ленте и спецпроекты остаются.
 vc.ru,dtf.ru##.supbar.supbar--top:has(a[href*="//yandex.ru/adfox/"]):not(:has(article, nav, form, h1, a[href]:not([href*="//yandex.ru/adfox/"])))
 ! В правой колонке сохраняем соседние виджеты трендов и комментариев.
 vc.ru##.sticky-stack-sidebar-section > div:has(> .sidebar-plus-ai-promo:only-child button.sidebar-plus-ai-promo__close):not(:has(.widget-item, input, nav, article, form))
-dtf.ru##.sticky-stack-sidebar-section > div:has(> :only-child button.banner-close):has(> .rotator.rotator--limitless, a[href*="//yandex.ru/adfox/"]):not(:has(.widget-item, a[href]:not([href*="//booster.osnova.io/a/"], [href*="//ads.vc.ru/cabinet"], [href*="//yandex.ru/adfox/"]), input, nav, article, form))
+dtf.ru##.sticky-stack-sidebar-section > div:has(> .rotator.rotator--limitless, a[href*="//yandex.ru/adfox/"]):not(:has(.widget-item, a[href]:not([href*="//booster.osnova.io/a/"], [href*="//ads.vc.ru/cabinet"], [href*="//yandex.ru/adfox/"]), input, nav, article, form)) > :only-child:has(button.banner-close)
+!
+! Газета.Ru. Место AdFox в боковой колонке подгруженной статьи.
+gazeta.ru##._s_added_article aside.b_aside > ._sticky > #adfox_btf_mid:is(:empty, :has(> [id^="yandex_rtb_"]:only-child)):not(:has(article, nav, h1, form, input, a[href], video))
+! Ссылка на главную вместо баннера. Убираем только зарезервированную высоту.
+gazeta.ru#$#._s_added_article aside.b_aside > ._sticky > #adfox_btf_mid:has(> a[href="/"]:only-child) { min-height: 0 !important; }
 !
 ! Коммерсантъ. Баннеры, рекламная ссылка в шапке и маркированные логотипы партнёров.
 kommersant.ru##:is(.layout-root > :is(.superbranding, .top-banners):has(.adv_banner .bw-slot), .doc-center-banner-slot:has(.content > .adv_banner[data-adfox-area-id]:only-child .bw-slot)):not(:has(article, header, nav, input, form, a:not(.adv_banner *), p:not(.adv_banner *)))
@@ -160,6 +184,9 @@ kommersant.ru##.doc-branding:has(> .doc-branding__inner:only-child > a.k-link:fi
 !
 ! Одноклассники. Баннер рядом с формой входа.
 ok.ru###hook_Block_AnonymMainAd:has(#AnonymMainAdInner .mailru-visibility-check):not(:has(input, form, nav, article))
+!
+! Звук. Верхняя плашка создания трека над подборками.
+zvuk.com##main [class*="SingleBanner_root__"]:has(> button[aria-label="Закрыть"]):has(> a[href^="https://create.zvuk.com/"]):not(:has(article, nav, form, input, audio, video, a[href]:not([href^="https://create.zvuk.com/"])))
 !
 ! Rutube. Верхнее и встроенное рекламные места вне плеера.
 rutube.ru##:is(.wdp-feed-top-ad-module__ad-banner, .wdp-sdk-ad-module__ad-banner-container):has(.r-ad-sdk-adfox-wrapper):not(:has(article, nav, form, a[href*="/video/"], video[controls]))
@@ -191,14 +218,16 @@ sports.ru##.post-body__structured-body-wrapper > div:has(> .in-read-wrapper:only
 !
 ! РБК. Баннеры, рекламные карточки и полноэкранная вставка с таймером.
 rbc.ru##.wrapper-top-line-branding:has(.branding-block > a.branding-block-link:is([href*="?erid=" i], [href*="&erid=" i]):only-child):not(:has(nav, button, a[href]:not(.branding-block-link)))
-rbc.ru##aside.aside :is(a[class*="styles_timer-side__"]:is([href*="?erid=" i], [href*="&erid=" i]), [class*="style_promo-aside__"]:has(a.ui-button:is([href*="?erid=" i], [href*="&erid=" i]))):not(:has(article, nav, input, a[href]:not(.ui-button)))
+rbc.ru##aside.aside :is(a[class*="styles_timer-side__"]:is([href*="?erid=" i], [href*="&erid=" i]), [class*="style_promo-aside__"]:has(a.ui-button:is([href*="?erid=" i], [href*="&erid=" i]), [class*="style_promo-header__"] > a.ui-button.ui-primary[href])):not(:has(article, nav, input, video, iframe)):not(:has(a[href]:not(.ui-button)))
 ! Рекламные слоты над лентой и в колонках. Видеоплеер в центре остаётся.
 rbc.ru##:is(.page > .fox-tail.with-preloader, aside.aside .fox-tail.with-preloader, aside.bside .sticky-container > [class*="BsideBannerMainPage_right-"]:has(.fox-tail.with-preloader)):not(:has(article, nav, video, input))
 ! Карусели только с рекламными ссылками. Смешанные подборки остаются целиком.
-rbc.ru##.central-publisher-item:has(> .video-showcase:only-child a.video-showcase-card:is([href*="?erid=" i], [href*="&erid=" i]), > .content-cards:only-child .commercial-slider a.content-card-action:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(a[href]:not(:is([href*="?erid=" i], [href*="&erid=" i])), nav, input, h1))
+rbc.ru##.central-publisher-item:has(> .video-showcase:only-child a.video-showcase-card:is([href*="?erid=" i], [href*="&erid=" i]), > .content-cards:only-child .commercial-slider a.content-card-action:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(a[href]:not(:is([href*="?erid=" i], [href*="&erid=" i])), nav, input, h1, article:not(a.video-showcase-card > .branding-info-block)))
 rbc.ru##:is(main .central-publisher-item:has(> div:only-child > .with-button-promo-card:only-child), article.article-feature-item .m-gutter-b > div > .with-button-promo-card:only-child):has(.with-button-promo-card-action > a.with-button-promo-card-button:is([href*="?erid=" i], [href*="&erid=" i]):only-child):not(:has(article, video, iframe, nav, :enabled, a[href]:not(.with-button-promo-card-button:is([href*="?erid=" i], [href*="&erid=" i]))))
 rbc.ru##body > div > .contain:only-child:has(> div:first-child svg > circle[stroke-dasharray][stroke-dashoffset]):has(> div:last-child > div > div > iframe[scrolling="no"][marginwidth][marginheight][frameborder]:only-child:not([src])):not(:has(nav, article, form, a, input, video, [role="dialog"]))
-rbc.ru##aside.bside .sticky-wrapper > .sticky-element > .fox-tail.with-preloader:has(iframe[scrolling="no"][marginwidth][marginheight][frameborder]:not([src]), a.banners__tgb__link:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(article, nav, video, input, iframe[src], a[href]:not(.banners__tgb__link:is([href*="?erid=" i], [href*="&erid=" i]))))
+rbc.ru##:is(aside.bside .sticky-wrapper > .sticky-element, .main > .column-central-plus-side > div) > .fox-tail.with-preloader:has(iframe[scrolling="no"][marginwidth][marginheight][frameborder]:not([src]), a.banners__tgb__link:is([href*="?erid=" i], [href*="&erid=" i])):not(:has(article, nav, video, input, iframe[src])):not(:has(a[href]:not(.banners__tgb__link:is([href*="?erid=" i], [href*="&erid=" i]))))
+! В товарной карусели подпись рекламодателя бывает без erid в ссылке.
+rbc.ru##main .central-publisher-item:has(> div:only-child > .commercial-slider:only-child > .commercial-slider-descriptor > p):has(a.card-for-marketplaces-button[href]):not(:has(article, nav, h1, input, video, iframe, a[href]:not(.card-for-marketplaces-button)))
 !
 ! Домклик. Верхняя полоса, акция в шапке и карусель только с рекламными ссылками.
 domclick.ru##header [class*="ToplineBanner-toplineBanner--"]:has(a[class*="ToplineBanner-link--"]):has([class*="ControlsForBanner-close--"]):not(:has(form, nav, input))
